@@ -1,0 +1,14 @@
+abbrev Move := Nat → Nat → Nat → Nat × Nat
+abbrev Valid (a x : Nat) : Prop := 0 < x ∧ x ≤ a
+
+def Contract (f : Move) : Prop :=
+  ∀ a b x : Nat,
+    (Valid a x → f a b x = (a - x, b + x)) ∧
+    (¬ Valid a x → f a b x = (a, b))
+
+def noop (a b _x : Nat) := (a, b)
+
+theorem noop_fails : ¬ Contract noop := by
+  intro h
+  have wrong := (h 100 0 10).1 (by decide)
+  exact (by decide : (100, 0) ≠ ((100 : Nat) - 10, 0 + 10)) wrong

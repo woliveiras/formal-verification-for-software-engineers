@@ -1,0 +1,34 @@
+structure Entry where
+  key : Nat
+  amount : Nat
+  deriving Repr, DecidableEq
+
+inductive Reply where
+  | created | duplicate | conflict
+  deriving Repr, DecidableEq
+
+def post (rows : List Entry) (e : Entry) : List Entry × Reply :=
+  match rows.find? (fun row => row.key == e.key) with
+  | none => (e :: rows, .created)
+  | some old =>
+    if old.amount = e.amount then (rows, .duplicate)
+    else (rows, .conflict)
+
+theorem retry_same (rows : List Entry) (e : Entry) :
+    (post (post rows e).1 e).1 = (post rows e).1 := by
+  cases h : rows.find? (fun row => row.key == e.key) with
+  | none => simp [post, h]
+  | some old =>
+    by_cases same : old.amount = e.amount
+    · simp [post, h, same]
+    · simp [post, h, same]
+
+def saved : Entry := ⟨1, 10⟩
+def ledger := (post [] saved).1
+#eval (post ledger saved).2
+#eval (post ledger ⟨1, 20⟩).2
+#eval (post ledger ⟨2, 10⟩).1.length
+
+example : post ledger saved = (ledger, .duplicate) := by decide
+example : post ledger ⟨1, 20⟩ = (ledger, .conflict) := by decide
+example : (post ledger ⟨2, 10⟩).1.length = 2 := by decide

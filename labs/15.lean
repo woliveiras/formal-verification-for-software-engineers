@@ -1,0 +1,14 @@
+abbrev Amount (a : Nat) := { x : Nat // 0 < x ∧ x ≤ a }
+
+def validate (a x : Nat) : Option (Amount a) :=
+  if h : 0 < x ∧ x ≤ a then some ⟨x, h⟩ else none
+
+def debit (a : Nat) (x : Amount a) := a - x.val
+
+theorem restore (a : Nat) (x : Amount a) :
+    debit a x + x.val = a :=
+  Nat.sub_add_cancel x.property.2
+
+#eval (validate 100 10).map (debit 100)
+#eval (validate 100 0).map (debit 100)
+#eval (validate 3 10).map (debit 3)
