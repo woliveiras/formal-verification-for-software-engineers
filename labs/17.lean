@@ -18,5 +18,5 @@ def raced := commit (lookup initial) first
 
 abbrev Safe (s : State) : Prop := s.debits ≤ 1
 
-example : Safe serial := by decide
-example : ¬ Safe raced := by decide
+theorem serial_safe : Safe serial := by decide
+theorem race_unsafe : ¬ Safe raced := by decide

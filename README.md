@@ -2,9 +2,9 @@
 
 This repository contains the Lean 4 examples for William Oliveira’s *Formal Verification for Software Engineers*. Try proving that a function preserves the total balance. Then check whether the recipient actually gets paid.
 
-The article and book are in progress. These links will become available when each draft is published.
+Each link will work once its page is live on the blog.
 
-- [How Do You Debug Formally Verified Software?](https://woliveiras.com/posts/debugging-formally-verified-software/)
+- [Should We Design Programming Languages for Coding Agents?](https://woliveiras.com/posts/debugging-formally-verified-software/)
 - [Formal Verification for Software Engineers](https://woliveiras.com/books/formal-verification/)
 
 ## Read alongside the book
@@ -22,6 +22,16 @@ Each listing in [labs](labs/) is a separate file. Save it under its given name i
 Tested with Node 26.11.1, Lean 4.37.1, Python 3.15, Java 27 and [TLC from TLA+ tools 1.8.0](https://github.com/tlaplus/tlaplus/releases/tag/v1.8.0). Download `tla2tools.jar` from that release. Run the entire suite with `python3 check.py /path/to/tla2tools.jar`. The runner checks the expected TLC errors in a temporary directory, so an arbitrary tool failure cannot count as a counterexample.
 
 For an individual TLC run, copy the module and its two configurations to a scratch directory. From there run `java -cp /path/to/tla2tools.jar tlc2.TLC -workers 1 -config Stale.cfg Race.tla`. Substitute the configuration and module from the table. TLC writes diagnostic files there.
+
+## What the verifier checks
+
+Run `python3 check.py /path/to/tla2tools.jar` from the repository root. Each Lean listing runs independently. For proof chapters, the runner appends checks from [obligations.py](obligations.py) in memory. Lean must accept the named proofs at the expected types. Chapter 14, for example, has to satisfy the original debit, credit and rejection rules even if someone changes the chapter’s own definition of `Contract`.
+
+The runner requests axiom reports for the required proofs. It rejects missing reports, `sorryAx` and dependencies outside the standard principles `propext`, `Quot.sound` and `Classical.choice`. The two Race configurations both check `Safe` and differ only in `Recheck`. The two Progress configurations both check `EventuallyPaid` and differ only in the fairness assumption.
+
+Run `python3 -m unittest -v test_check` to exercise the verifier itself. These tests deliberately remove proofs, change requirements and drop TLC properties in temporary copies. They need Lean but no Java runtime.
+
+When revising a chapter, review its expected statement separately from the implementation. A passing run checks the named results and selected examples. It cannot tell whether an assumption about a service is justified. If you change a theorem for a book exercise, run that file on its own first. The suite expects the published exercise’s starting point.
 
 ## Run the original transfer model
 

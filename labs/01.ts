@@ -4,7 +4,10 @@ function transfer(a: number, b: number, amount: number) {
   return [a, b]
 }
 
-const [alice, bob] = transfer(100, 0, 10)
-assert.equal(alice + bob, 100)
+const a = 100
+const b = 0
+const amount = 10
+const [alice, bob] = transfer(a, b, amount)
+assert.equal(alice + bob, a + b)
 console.log("Total preserved", { alice, bob })
-assert.notEqual(bob, 10, "Remove this regression witness after the fix")
+assert.notEqual(bob, b + amount, "Remove this regression witness after the fix")
