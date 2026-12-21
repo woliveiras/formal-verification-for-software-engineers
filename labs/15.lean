@@ -13,5 +13,15 @@ theorem restore (a : Nat) (x : Amount a) :
 #eval (validate 100 0).map (debit 100)
 #eval (validate 3 10).map (debit 3)
 
+#eval (validate 100 100).map (debit 100)
+
+theorem accepted (a x : Nat) (h : 0 < x ∧ x ≤ a) :
+    (validate a x).map Subtype.val = some x := by
+  simp [validate, h]
+
+theorem rejected (a x : Nat) (h : ¬ (0 < x ∧ x ≤ a)) :
+    validate a x = none := by
+  simp [validate, h]
+
 #eval (validate 100 80).map (debit 100)
 #eval (validate 20 80).map (debit 20)

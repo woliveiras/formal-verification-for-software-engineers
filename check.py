@@ -25,7 +25,7 @@ OUTPUTS = {
     "08.lean": ["Conserves noop : Prop", "false"],
     "10.lean": ["22"],
     "11.lean": ["90", "100", "false"],
-    "15.lean": ["some 90", "none", "none", "some 20", "none"],
+    "15.lean": ["some 90", "none", "none", "some 0", "some 20", "none"],
     "16.lean": ["(80, 20)", "(20, 80)", "(70, 30)"],
     "17.lean": ["{ recorded := true, debits := 1 }", "{ recorded := true, debits := 2 }"],
     "19.lean": ["Reply.duplicate", "Reply.conflict", "2", "Reply.duplicate", "Reply.conflict",

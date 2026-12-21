@@ -39,6 +39,19 @@ class VerificationTests(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "meets_contract"):
             check_lean(path)
 
+    def test_strict_bound_only_breaks_full_balance_witness(self):
+        path = self.mutate("13.lean", "0 < x ∧ x ≤ a", "0 < x ∧ x < a")
+        strict = path.read_text().replace("exact h.2", "exact Nat.le_of_lt h.2", 1)
+        interior, marker, _ = strict.partition("theorem noop_fails_at_limit")
+        self.assertTrue(marker)
+        lean = ["lake", "env", "lean", "-DwarningAsError=true", str(path)]
+        path.write_text(interior + "\n#check noop_fails\n")
+        run(lean, check=True)
+        path.write_text(strict)
+        result = run(lean, text=True, capture_output=True)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("Valid 1 1", result.stdout)
+
     def test_changed_boundary(self):
         # Chapter 16 has no full-balance example to catch the altered domain.
         path = self.mutate("16.lean", "amount ≤ balance", "amount < balance")
@@ -68,6 +81,22 @@ class VerificationTests(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, rf"Type mismatch[\s\S]*{theorem}") as error:
             check_lean(path)
         self.assertIn("decide", str(error.exception))
+
+    def test_validator_rejects_full_balance(self):
+        path = self.mutate("15.lean", "if h : 0 < x ∧ x ≤ a then some ⟨x, h⟩",
+                           "if h : 0 < x ∧ x < a then some ⟨x, h.1, Nat.le_of_lt h.2⟩")
+        # Even if the local specifications change in lockstep, the audit must fail.
+        before, marker, proofs = path.read_text().partition("theorem accepted")
+        self.assertTrue(marker)
+        path.write_text(before + marker + proofs.replace("x ≤ a", "x < a"))
+        self.assert_rejected_by_audit(path, "accepted")
+
+    def test_validator_rejection_cannot_be_vacuous(self):
+        path = self.mutate("15.lean", "theorem rejected", "theorem original_rejected")
+        with path.open("a") as lab:
+            lab.write("\ntheorem rejected : True := by trivial\n")
+        with self.assertRaisesRegex(SystemExit, r"Type mismatch[\s\S]*rejected"):
+            check_lean(path)
 
     def test_fresh_key_reported_as_duplicate(self):
         path = self.mutate("19.lean", "(e :: rows, .created)", "(e :: rows, .duplicate)")

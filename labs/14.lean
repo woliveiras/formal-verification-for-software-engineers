@@ -68,3 +68,5 @@ theorem rejected_credit (f : Move) (spec : Contract f)
     (a b x : Nat) (h : ¬ Valid a x) :
     (f a b x).2 = b := by
   rw [(spec a b x).2 h]
+
+example : applyTransfer 100 7 10 = (90, 17) := by decide

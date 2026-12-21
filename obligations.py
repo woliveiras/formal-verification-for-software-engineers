@@ -49,7 +49,9 @@ THEOREMS = {
     "11.lean": {"fits_before": "10 ≤ (100 : Nat)"},
     "15.lean": {
         "restore": """∀ (a : Nat) (x : {n : Nat // 0 < n ∧ n ≤ a}),
-            debit a x + x.val = a"""
+            debit a x + x.val = a""",
+        "accepted": "∀ a x : Nat, (0 < x ∧ x ≤ a) → (validate a x).map Subtype.val = some x",
+        "rejected": "∀ a x : Nat, ¬ (0 < x ∧ x ≤ a) → validate a x = none",
     },
     "16.lean": TRANSFER | {
         "history_total": """∀ (s : Nat × Nat) (xs : List Nat),
@@ -125,6 +127,12 @@ THEOREMS = {
 
 
 WITNESSES = {
+    "14.lean": ["applyTransfer 100 7 10 = (90, 17)"],
+    "15.lean": [
+        "(validate 100 100).map (debit 100) = some 0",
+        "validate 100 0 = none",
+        "validate 3 10 = none",
+    ],
     "19.lean": [
         "post [] ⟨1, 10⟩ = ([⟨1, 10⟩], .created)",
         "post [⟨1, 10⟩] ⟨2, 10⟩ = ([⟨2, 10⟩, ⟨1, 10⟩], .created)",

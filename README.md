@@ -27,6 +27,10 @@ For an individual TLC run, copy the module and its two configurations to a scrat
 
 For [chapter 13](https://woliveiras.com/books/formal-verification/chapters/from-requirements-to-theorems/), compare the two witnesses at the end of `labs/13.lean`. Try the stricter bound in a copy. Check which declaration fails first and restore the original after the experiment.
 
+In [chapter 14](https://woliveiras.com/books/formal-verification/chapters/verifying-a-money-transfer/), run the five checks after `preserves_total`. Compare them with the last example in [14.lean](labs/14.lean). Which check would catch a credit that overwrites Bob’s balance?
+
+In [chapter 15](https://woliveiras.com/books/formal-verification/chapters/making-invalid-states-unrepresentable/), stop at the full-balance evaluation in [15.lean](labs/15.lean). Try to make it print `none` while keeping `restore` intact. Then restore the original guard and prove `accepted` and `rejected`. The audit checks both statements against the original bounds and checks the debit for a full withdrawal.
+
 For [chapter 19](https://woliveiras.com/books/formal-verification/chapters/retries-idempotency-and-concurrency/), start with the first block on the page. Stop before the two evaluations of the first request and its retry. Predict what happens if a new entry gets the wrong reply. The full lab includes `fresh` and `seen`. The verifier checks the resulting ledger and reply together, including insertion into a nonempty ledger. Run `python3 -m unittest -v test_check` to check the verifier itself. This Python step is optional when working through just the Lean exercises.
 
 - [Boundary.lean](labs/Boundary.lean) is the second patch for chapter 24. Stop before `Required` and write the review first.
@@ -44,7 +48,7 @@ Run `python3 check.py /path/to/tla2tools.jar` from the repository root. Each Lea
 
 The runner requests axiom reports for the required proofs. It rejects missing reports, `sorryAx` and dependencies outside the standard principles `propext`, `Quot.sound` and `Classical.choice`. The two Race configurations both check `Safe` and differ only in `Recheck`. The two Progress configurations both check `EventuallyPaid` and differ only in the fairness assumption.
 
-Run `python3 -m unittest -v test_check` to exercise the verifier itself. These tests deliberately remove proofs, change requirements and drop TLC properties in temporary copies. They need Lean but no Java runtime.
+Run `python3 -m unittest -v test_check` to exercise the verifier itself. These tests deliberately remove proofs, change requirements and drop TLC properties in temporary copies. The chapter 13 test repeats the stricter bound with the auxiliary proof repaired. The interior witness must still work and the full-balance witness must fail. The chapter 15 test changes the validator and its local claims together. The independent audit must reject that version. These tests need Lean but no Java runtime.
 
 When revising a chapter, review its expected statement separately from the implementation. A passing run checks the named results and selected examples. It cannot tell whether an assumption about a service is justified. If you change a theorem for a book exercise, run that file on its own first. The suite expects the published exercise’s starting point.
 
