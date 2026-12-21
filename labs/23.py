@@ -39,18 +39,21 @@ def incident(committed, reuse):
         # Reconstruct the client from its saved operation or mint a new key.
         key = intent.read_text() if reuse else "B"
         reply = post(path, key, 10)
-        assert reply in ("created", "duplicate")
+        print("Service", committed, reuse, reply)
+        expected = "duplicate" if committed and reuse else "created"
+        assert reply == expected
         trace.append((BUILD, 42, 2, "ok"))
         return trace, rows(path)
 
 before = incident(False, False)
 after = incident(True, False)
 fixed = incident(True, True)
-assert before[0] == after[0] == fixed[0]
+recovered = incident(False, True)
+assert before[0] == after[0] == fixed[0] == recovered[0]
 assert before[1] == [("B", 10)]
 assert after[1] == [("A", 10), ("B", 10)]
 assert fixed[1] == [("A", 10)]
-assert incident(False, True)[1] == [("A", 10)]
+assert recovered[1] == [("A", 10)]
 print(before[0])
-for _, ledger in (before, after, fixed):
+for _, ledger in (before, after, fixed, recovered):
     print(ledger, sum(amount for key, amount in ledger))
