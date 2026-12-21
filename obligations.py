@@ -97,7 +97,13 @@ THEOREMS = {
         "extend_limit": "∀ n m k : Nat, n ≤ m → k + n ≤ k + m",
         "remaining_limit": "∀ a x y : Nat, x ≤ a → y ≤ a - x → x + y ≤ a",
     },
+    "Equivalence.lean": {
+        "same_policy": """∀ f : Nat → Nat → Nat,
+            (∀ a x, (0 < x ∧ x ≤ a → f a x = x) ∧ (¬ (0 < x ∧ x ≤ a) → f a x = 0)) ↔
+            (∀ a x, f a x = if x ≤ a then x else 0)""",
+    },
     "Stock.lean": {
+        "zero_rejected": "∀ s : Stock, ¬ Fits s 0",
         "two_conserve": """∀ (s : Stock) (qs : List Nat),
             (firstTwo s qs).free + (firstTwo s qs).held = s.free + s.held""",
         "still_conserves": """∀ (s : Stock) (qs : List Nat),
@@ -119,6 +125,7 @@ THEOREMS = {
             (process s qs).free + (process s qs).held = s.free + s.held""",
     },
     "StockReview.lean": {
+        "parallel_rule": "∀ a x y : Nat, parallelHolds a x y = approve a x + approve a y",
         "still_bounded": "∀ a x y : Nat, skipSecond a x y ≤ a",
         "approval_rule": "∀ a x : Nat, approve a x = (if x ≤ a then x else 0)",
         "serial_rule": """∀ a x y : Nat,
@@ -132,6 +139,7 @@ THEOREMS = {
 
 
 WITNESSES = {
+    "11.lean": ["debit 100 100 (by decide) = 0"],
     "14.lean": ["applyTransfer 100 7 10 = (90, 17)"],
     "15.lean": [
         "(validate 100 100).map (debit 100) = some 0",
@@ -157,6 +165,8 @@ WITNESSES = {
         "firstOnly ⟨3, 2⟩ [2, 1] ≠ process ⟨3, 2⟩ [2, 1]",
     ],
     "StockReview.lean": [
+        "parallelHolds 3 2 1 = 3",
+        "parallelHolds 3 4 1 = 1",
         "serialHolds 3 2 1 = 3",
         "serialHolds 3 4 1 = 1",
         "skipSecond 3 2 1 ≠ serialHolds 3 2 1",
@@ -164,13 +174,17 @@ WITNESSES = {
 }
 
 
-def audit_source(name):
+def audit_source(name, *, requirements=None, witnesses=None, practice=False):
     """Append checks in memory so the chapters remain standalone files."""
-    names = THEOREMS.get(name, {})
+    names = THEOREMS.get(name, {}) if requirements is None else requirements
+    claims = WITNESSES.get(name, []) if witnesses is None else witnesses
     prefix = "open Transfer\n" if name in ("Audit.lean", "21.lean") else ""
-    return prefix + "".join(
-        f"example : ({statement}) := {theorem}\n#print axioms {theorem}\n"
-        for theorem, statement in names.items()
-    ) + "".join(
-        f"example : {claim} := by decide\n" for claim in WITNESSES.get(name, [])
-    )
+    checks = [prefix]
+    for theorem, statement in names.items():
+        proof = theorem
+        if practice and theorem == "approval_rule":
+            proof = ("by first | exact approval_rule "
+                     "| exact (PolicyCheck.same_policy approve).mp approval_rule")
+        checks.append(f"example : ({statement}) := {proof}\n#print axioms {theorem}\n")
+    checks.extend(f"example : {claim} := by decide\n" for claim in claims)
+    return "".join(checks)

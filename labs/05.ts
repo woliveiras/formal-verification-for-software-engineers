@@ -28,7 +28,11 @@ function shrink([a, b, x]: Input): Input {
 const inputs = [...valid(20)]
 assert.equal(inputs.length, 4410)
 const first = inputs.find(fails)
-if (first) console.log(first, shrink(first))
+if (first) {
+  const minimal = shrink(first)
+  console.log(first, minimal)
+  assert.deepEqual(minimal, [1, 0, 1])
+}
 assert.equal(fails([1, 0, 1]), true)
 
 function creditOnly([a, b, x]: Input) {

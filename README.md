@@ -44,6 +44,21 @@ Run each with `lake env lean labs/Stock.lean`, substituting the name of the file
 
 The [last exercise](https://woliveiras.com/books/formal-verification/appendices/stock-reservations/) starts at `firstOnly` and `skipSecond`. Stop after the first comparison in each file. Find orders that distinguish the candidates before opening the remaining examples. Test zero admission separately from unchanged counts. Prove `process_empty`, `process_next`, `approval_rule` and `serial_rule`. Predict what `firstTwo` does with three orders of one unit each. Check the release contract and `undo` in your copy of the stock model. The verifier checks the empty history, the recursive step, the approval policy and the serial calculation separately. It also checks concrete two-order cases outside the labs. The mutation tests compile each faulty candidate with its own weaker proof before requiring the independent audit to reject it.
 
+## Check your own final project
+
+Run `python3 check.py --practice practice` from the repository root, replacing the last argument with your working directory. This uses Python and Lean. The command appends checks in memory and leaves your files alone. Run it on your own code. The full suite with a JAR checks the reference files in `labs/`.
+
+| File | Expected declarations |
+| --- | --- |
+| Stock.lean | `correct`, `conserve`, `capacity`, `zero_rejected`, `process_empty`, `process_next`, `still_conserves`, `two_conserve` |
+| StockReview.lean | `one_fits`, `oversold`, `serial_bound`, `parallel_rule`, `approval_rule`, `serial_rule`, `still_bounded` |
+| Release.lean if present, otherwise Stock.lean | `release_rule` and `undo`. A separate file must include the stock model and `correct`. |
+| Equivalence.lean if present | `same_policy` for every approval function |
+
+Use the names and argument order in the [project](https://woliveiras.com/books/formal-verification/appendices/stock-reservations/). Stock may be a two-field record or a pair with free units first. For a different name, supply an alias such as `theorem conserve (s : Stock) (q : Nat) : total (reserve s q) = total s := keepsStock s q`. The checker accepts both forms of `approval_rule` from [Equivalence.lean](labs/Equivalence.lean) using the verified implication from cases to the equation. It checks named statements, their axioms and selected inputs. It ignores printed values in practice mode. A different interface or a different formulation may require a wrapper proof. Check your reasoning about customer outcomes and deployment separately.
+
+[Notation.lean](labs/Notation.lean) accompanies the logic guide. Compare the types of `!=` and `≠` before using an inequality to derive a contradiction.
+
 ## What the verifier checks
 
 Run `python3 check.py /path/to/tla2tools.jar` from the repository root. Each Lean file runs independently. The TypeScript and Python labs run their own assertions. For proof chapters, the runner appends checks from [obligations.py](obligations.py) in memory. Lean must accept the named proofs at the expected types. Chapter 14, for example, has to satisfy the original debit, credit and rejection rules even if someone changes the chapter’s own definition of `Contract`.

@@ -36,7 +36,7 @@ OUTPUTS = {
 LABS = sorted(
     [f"{i:02}.ts" for i in range(1, 6)]
     + [f"{i:02}.lean" for i in [*range(6, 18), 19, 21, 24]]
-    + ["Boundary.lean", "Discovery.lean", "Stock.lean", "StockReview.lean", "Logic.lean", "Tactics.lean"]
+    + ["Boundary.lean", "Discovery.lean", "Equivalence.lean", "Notation.lean", "Stock.lean", "StockReview.lean", "Logic.lean", "Tactics.lean"]
     + ["22.py", "23.py", "Race.tla", "Progress.tla"]
     + [f"{name}.cfg" for name in TLC]
 )
@@ -50,14 +50,21 @@ def check(label, *args, expected=0, source=None, cwd=None):
     return result.stdout
 
 
-def check_lean(path):
+def check_lean(path, *, requirements=None, witnesses=None, practice=False):
     name = path.name
-    source = path.read_text() + "\n" + audit_source(name)
+    required = THEOREMS.get(name, {}) if requirements is None else requirements
+    source = path.read_text() + "\n"
+    if practice and name == "StockReview.lean":
+        # The alternate proof is checked against the same equation as the reference.
+        policy = Path("labs/Equivalence.lean").read_text()
+        source += "namespace PolicyCheck\n" + policy + "\n" + audit_source("Equivalence.lean")
+        source += "end PolicyCheck\n"
+    source += audit_source(name, requirements=required, witnesses=witnesses, practice=practice)
     out = check(path, "lake", "env", "lean", "-DwarningAsError=true", "--stdin", source=source)
     if "sorryAx" in out:
         raise SystemExit(f"{path}: incomplete proof (sorryAx)")
     lines = iter(out.splitlines())
-    for value in OUTPUTS.get(name, []):
+    for value in ([] if practice else OUTPUTS.get(name, [])):
         if value not in lines:
             raise SystemExit(f"{path}: expected output {value!r}\n{out}")
 
@@ -70,7 +77,7 @@ def check_lean(path):
         if extra:
             raise SystemExit(f"{path}: {theorem} uses unexpected axioms {sorted(extra)}")
         audited.add(theorem.split(".")[-1])
-    missing = THEOREMS.get(name, {}).keys() - audited
+    missing = required.keys() - audited
     if missing:
         raise SystemExit(f"{path}: missing axiom reports for {sorted(missing)}\n{out}")
 
@@ -142,6 +149,29 @@ def run_configs(jar, work, configs):
             raise SystemExit(f"{path.name}: expected {marker!r}\n{output}")
 
 
+def check_practice(folder):
+    """Check the final project in memory, without requiring the reference printouts."""
+    stock = folder / "Stock.lean"
+    review = folder / "StockReview.lean"
+    release = folder / "Release.lean"
+    for path in (stock, review):
+        if not path.is_file():
+            raise SystemExit(f"Missing practice file: {path}")
+    # Numeric projections work for both the two-field structure and Nat × Nat.
+    rules = {key: value.replace(".free", ".1").replace(".held", ".2")
+             for key, value in THEOREMS[stock.name].items()}
+    if release.is_file():
+        separate = {key: rules.pop(key) for key in ("release_rule", "undo")}
+        separate["correct"] = rules["correct"]
+        check_lean(release, requirements=separate, witnesses=[], practice=True)
+    check_lean(stock, requirements=rules, practice=True)
+    check_lean(review, practice=True)
+    optional = folder / "Equivalence.lean"
+    if optional.is_file():
+        check_lean(optional, practice=True)
+    print("Practice project passed the independent requirements.")
+
+
 def main(jar):
     labs = Path("labs")
     for name in LABS:
@@ -164,6 +194,9 @@ def main(jar):
 
 
 if __name__ == "__main__":
+    if len(sys.argv) == 3 and sys.argv[1] == "--practice":
+        check_practice(Path(sys.argv[2]))
+        sys.exit(0)
     if len(sys.argv) != 2 or not Path(sys.argv[1]).is_file():
-        raise SystemExit("Usage: python3 check.py /path/to/tla2tools.jar")
+        raise SystemExit("Usage: python3 check.py /path/to/tla2tools.jar | --practice DIRECTORY")
     main(Path(sys.argv[1]).resolve())

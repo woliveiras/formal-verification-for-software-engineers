@@ -37,7 +37,10 @@ theorem capacity (s : Stock) (qs : List Nat) :
   | nil => rfl
   | cons q qs ih => exact (ih (reserve s q)).trans (conserve s q)
 
-example : ¬ Fits ⟨3, 2⟩ 0 := by decide
+theorem zero_rejected (s : Stock) : ¬ Fits s 0 := by
+  intro h
+  exact (Nat.lt_irrefl 0) h.1
+
 example : reserve ⟨3, 2⟩ 0 = ⟨3, 2⟩ := by decide
 example : reserve ⟨3, 2⟩ 4 = ⟨3, 2⟩ := by decide
 example : reserve ⟨3, 2⟩ 3 = ⟨0, 5⟩ := by decide
@@ -56,6 +59,7 @@ theorem still_conserves (s : Stock) (qs : List Nat) :
 example : firstOnly ⟨3, 2⟩ [2, 2] = process ⟨3, 2⟩ [2, 2] := by decide
 
 example : firstOnly ⟨3, 2⟩ [2, 1] ≠ process ⟨3, 2⟩ [2, 1] := by decide
+example : firstOnly ⟨3, 2⟩ [2, 1] ≠ firstOnly (reserve ⟨3, 2⟩ 2) [1] := by decide
 example : process ⟨3, 2⟩ [2, 1] = ⟨0, 5⟩ := by decide
 example : process ⟨3, 2⟩ [4, 1] = ⟨2, 3⟩ := by decide
 

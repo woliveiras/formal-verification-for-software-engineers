@@ -4,7 +4,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from subprocess import run
 
-from check import check_config, check_lean, check_progress
+from check import check_config, check_lean, check_practice, check_progress
 
 
 class VerificationTests(unittest.TestCase):
@@ -129,7 +129,8 @@ class VerificationTests(unittest.TestCase):
 
     def test_missing_stock_admission(self):
         path = self.mutate("Stock.lean", "0 < q ∧ q ≤ s.free", "0 ≤ q ∧ q ≤ s.free")
-        src = path.read_text().replace("example : ¬ Fits ⟨3, 2⟩ 0 := by decide", "")
+        src = path.read_text()
+        src = src[:src.index("theorem zero_rejected")] + src[src.index("example : reserve"):]
         # Preserve the original positive-quantity requirement for undo.
         src = src.replace("(q : Nat) (h : Fits s q)", "(q : Nat) (h : 0 < q ∧ q ≤ s.free)")
         path.write_text(src.replace("\n  rw [(correct s q).1 h]",
@@ -165,6 +166,67 @@ theorem serial_rule (a x y : Nat) :
     serialHolds a x y = approve a x := by rfl
 """)
         self.assert_rejected_by_audit(path, "serial_rule")
+
+    def test_repeated_parallel_input(self):
+        path = self.mutate("StockReview.lean", "parallelHolds (available x y",
+                           "parallelHolds (available x _y")
+        src = path.read_text().replace("approve available y", "approve available x")
+        # A weaker local check still reports overselling on equal orders.
+        path.write_text(src[:src.index("theorem parallel_rule")] + """
+theorem parallel_rule : parallelHolds 3 2 2 = 4 := by decide
+
+""" + src[src.index("def skipSecond"):])
+        self.assert_rejected_by_audit(path, "parallel_rule")
+
+    def test_full_balance_debit(self):
+        path = self.mutate("11.lean", ":= a - x", ":= if a = x then a else a - x")
+        path.write_text(path.read_text().split("example : debit 100 100")[0])
+        with self.assertRaisesRegex(SystemExit, "decide"):
+            check_lean(path)
+
+    def test_equivalence_requires_both_directions(self):
+        path = self.work / "Equivalence.lean"
+        path.write_text("theorem same_policy : True := by trivial")
+        with self.assertRaisesRegex(SystemExit, "Type mismatch"):
+            check_lean(path)
+
+    def test_practice_accepts_cases_and_checks_separate_release(self):
+        stock = Path("labs/Stock.lean").read_text()
+        (self.work / "Stock.lean").write_text(stock[:stock.index("def release")])
+        release = self.work / "Release.lean"
+        release.write_text(stock[:stock.index("def firstOnly")] + stock[stock.index("def release"):])
+        review = Path("labs/StockReview.lean").read_text()
+        alternate = """
+theorem approval_rule (a x : Nat) :
+    (0 < x ∧ x ≤ a → approve a x = x) ∧ (¬ (0 < x ∧ x ≤ a) → approve a x = 0) := by
+  constructor
+  · intro h
+    exact ite_eq_left h.2
+  · intro h
+    by_cases fit : x ≤ a
+    · rw [approve, ite_eq_left fit]
+      cases x with
+      | zero => rfl
+      | succ n => exact (h ⟨Nat.zero_lt_succ n, fit⟩).elim
+    · exact ite_eq_right fit
+
+"""
+        (self.work / "StockReview.lean").write_text(
+            review[:review.index("theorem approval_rule")] + alternate +
+            review[review.index("theorem serial_rule"):])
+        check_practice(self.work)
+        release.write_text(release.read_text().replace("theorem undo", "theorem removed"))
+        with self.assertRaisesRegex(SystemExit, "undo"):
+            check_practice(self.work)
+
+    def test_practice_checks_student_contract(self):
+        (self.work / "Stock.lean").write_text(Path("labs/Stock.lean").read_text())
+        review = Path("labs/StockReview.lean").read_text()
+        (self.work / "StockReview.lean").write_text(
+            review[:review.index("theorem approval_rule")] +
+            "theorem approval_rule : True := by trivial\n" + review[review.index("theorem serial_rule"):])
+        with self.assertRaisesRegex(SystemExit, "approval_rule"):
+            check_practice(self.work)
 
     def test_missing_approval_rule(self):
         path = self.mutate("StockReview.lean", "theorem approval_rule", "theorem other")
