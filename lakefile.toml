@@ -1,0 +1,9 @@
+name = "transfer"
+version = "0.1.0"
+defaultTargets = ["Transfer"]
+
+[leanOptions]
+warningAsError = true
+
+[[lean_lib]]
+name = "Transfer"
