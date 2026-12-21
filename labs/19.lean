@@ -40,3 +40,18 @@ def corrupt : List Entry := [saved, ⟨1, 20⟩]
 #eval (post corrupt.reverse saved).2
 example : (post corrupt saved).1 = corrupt := by decide
 example : (post corrupt.reverse saved).1 = corrupt.reverse := by decide
+
+#eval (post [] saved).2
+#eval (post (post [] saved).1 saved).2
+
+theorem fresh (rows : List Entry) (e : Entry)
+    (h : rows.find? (fun row => row.key == e.key) = none) :
+    post rows e = (e :: rows, .created) := by
+  simp [post, h]
+
+theorem seen (rows : List Entry) (e old : Entry)
+    (h : rows.find? (fun row => row.key == e.key) = some old) :
+    post rows e = (rows, if old.amount = e.amount then .duplicate else .conflict) := by
+  by_cases same : old.amount = e.amount
+  · simp [post, h, same]
+  · simp [post, h, same]

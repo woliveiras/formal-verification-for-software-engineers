@@ -75,5 +75,5 @@ theorem undo (s : Stock) (q : Nat) (h : Fits s q) :
     release (reserve s q) q = s := by
   rw [(correct s q).1 h]
   rw [(release_rule _ q).1 ⟨h.1, Nat.le_add_left q s.held⟩]
-  change Stock.mk (s.free - q + q) (s.held + q - q) = s
+  change ⟨s.free - q + q, s.held + q - q⟩ = s
   rw [Nat.sub_add_cancel h.2, Nat.add_sub_cancel]

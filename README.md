@@ -25,6 +25,10 @@ For an individual TLC run, copy the module and its two configurations to a scrat
 
 ## Practice and final project
 
+For [chapter 13](https://woliveiras.com/books/formal-verification/chapters/from-requirements-to-theorems/), compare the two witnesses at the end of `labs/13.lean`. Try the stricter bound in a copy. Check which declaration fails first and restore the original after the experiment.
+
+For [chapter 19](https://woliveiras.com/books/formal-verification/chapters/retries-idempotency-and-concurrency/), start with the first block on the page. Stop before the two evaluations of the first request and its retry. Predict what happens if a new entry gets the wrong reply. The full lab includes `fresh` and `seen`. The verifier checks the resulting ledger and reply together, including insertion into a nonempty ledger. Run `python3 -m unittest -v test_check` to check the verifier itself. This Python step is optional when working through just the Lean exercises.
+
 - [Boundary.lean](labs/Boundary.lean) is the second patch for chapter 24. Stop before `Required` and write the review first.
 - [Stock.lean](labs/Stock.lean) implements the inventory contract and proves conservation for finite histories. [StockReview.lean](labs/StockReview.lean) tests a two-order proposal, gives a counterexample and proves the serial bound.
 - [Discovery.lean](labs/Discovery.lean) accompanies the [tactics guide](https://woliveiras.com/books/formal-verification/appendices/tactics/). Use `exact?` and `apply?` to find candidates and check their types before using them.

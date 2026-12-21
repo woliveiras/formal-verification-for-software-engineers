@@ -16,7 +16,7 @@ example (n m k : Nat) (h : n ≤ m) : k + n ≤ k + m := by
 
 theorem remaining_limit (a x y : Nat) (fits : x ≤ a) (rest : y ≤ a - x) :
     x + y ≤ a := by
-  have bound := extend_limit y (a - x) x rest
+  have bound := Nat.add_le_add_left rest x
   trace_state
   rw [Nat.add_comm x (a - x)] at bound
   rw [Nat.sub_add_cancel fits] at bound

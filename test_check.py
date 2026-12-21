@@ -69,6 +69,22 @@ class VerificationTests(unittest.TestCase):
             check_lean(path)
         self.assertIn("decide", str(error.exception))
 
+    def test_fresh_key_reported_as_duplicate(self):
+        path = self.mutate("19.lean", "(e :: rows, .created)", "(e :: rows, .duplicate)")
+        # Match the local theorem to the defect. The ledger proof still succeeds.
+        src = path.read_text().replace("(e :: rows, .created)", "(e :: rows, .duplicate)")
+        path.write_text(src)
+        self.assert_rejected_by_audit(path, "fresh")
+
+    def test_seen_requires_correct_reply(self):
+        # The candidate keeps the ledger unchanged but drops the reply requirement.
+        path = self.mutate("19.lean",
+                           "post rows e = (rows, if old.amount = e.amount then .duplicate else .conflict)",
+                           "(post rows e).1 = rows")
+        run(["lake", "env", "lean", "-DwarningAsError=true", str(path)], check=True)
+        with self.assertRaisesRegex(SystemExit, r"Type mismatch[\s\S]*seen"):
+            check_lean(path)
+
     def test_history_drops_tail(self):
         path = self.mutate("Stock.lean", "q :: qs => process (reserve s q) qs",
                            "q :: _ => reserve s q")

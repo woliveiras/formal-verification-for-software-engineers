@@ -42,6 +42,7 @@ if __name__ == "__main__":
         ("conflict", {"A": 10}),
         ("created", {"A": 10, "B": 10}),
     ]
+
     for (reply, entries), (status, ledger) in zip(observed, expected, strict=True):
         assert reply == status
         assert len(entries) == len(ledger)

@@ -32,7 +32,10 @@ THEOREMS = {
             replay step s (xs ++ [x]) = step (replay step s xs) x"""
     },
     "12.lean": COUNTEREXAMPLE,
-    "13.lean": {"noop_fails": f"¬ ({CONTRACT}) noop"},
+    "13.lean": {
+        "noop_fails": f"¬ ({CONTRACT}) noop",
+        "noop_fails_at_limit": f"¬ ({CONTRACT}) noop",
+    },
     "14.lean": TRANSFER | {
         "rejected_credit": f"""∀ (f : Move), ({CONTRACT}) f →
             ∀ a b x : Nat, ¬ (0 < x ∧ x ≤ a) → (f a b x).2 = b""",
@@ -54,6 +57,12 @@ THEOREMS = {
     },
     "17.lean": {"serial_safe": "serial.debits ≤ 1", "race_unsafe": "¬ (raced.debits ≤ 1)"},
     "19.lean": {
+        "fresh": """∀ (rows : List Entry) (e : Entry),
+            rows.find? (fun row => row.key == e.key) = none →
+            post rows e = (e :: rows, .created)""",
+        "seen": """∀ (rows : List Entry) (e old : Entry),
+            rows.find? (fun row => row.key == e.key) = some old →
+            post rows e = (rows, if old.amount = e.amount then .duplicate else .conflict)""",
         "retry_same": """∀ (rows : List Entry) (e : Entry),
             (post (post rows e).1 e).1 = (post rows e).1"""
     },
@@ -116,6 +125,12 @@ THEOREMS = {
 
 
 WITNESSES = {
+    "19.lean": [
+        "post [] ⟨1, 10⟩ = ([⟨1, 10⟩], .created)",
+        "post [⟨1, 10⟩] ⟨2, 10⟩ = ([⟨2, 10⟩, ⟨1, 10⟩], .created)",
+        "post [⟨1, 10⟩] ⟨1, 10⟩ = ([⟨1, 10⟩], .duplicate)",
+        "post [⟨1, 10⟩] ⟨1, 20⟩ = ([⟨1, 10⟩], .conflict)",
+    ],
     "Stock.lean": [
         "process ⟨3, 2⟩ [2, 1] = ⟨0, 5⟩",
         "process ⟨3, 2⟩ [4, 1] = ⟨2, 3⟩",
