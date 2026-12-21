@@ -2,6 +2,7 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from subprocess import run
 
 from check import check_config, check_lean
 
@@ -33,7 +34,7 @@ class VerificationTests(unittest.TestCase):
     def test_weaker_contract_with_a_valid_proof(self):
         # The edited chapter still compiles on its own.
         src = Path("labs/14.lean").read_text()
-        path = self.mutate("14.lean", src[src.index("theorem meets_contract"):],
+        path = self.mutate("14.lean", src[src.index("theorem meets_contract"):src.index("theorem rejected_credit")],
                            "theorem meets_contract : True := by trivial\n")
         with self.assertRaisesRegex(SystemExit, "meets_contract"):
             check_lean(path)
@@ -59,6 +60,45 @@ class VerificationTests(unittest.TestCase):
                                        "Nat.sub_add_cancel (Nat.le_of_lt h.2)")
         path.write_text(src.replace("example : reserve ⟨3, 2⟩ 3 = ⟨0, 5⟩ := by decide", ""))
         with self.assertRaisesRegex(SystemExit, r"Type mismatch[\s\S]*correct"):
+            check_lean(path)
+
+    def assert_rejected_by_audit(self, path, theorem):
+        # The candidate must pass Lean on its own, including its weaker proofs.
+        run(["lake", "env", "lean", "-DwarningAsError=true", str(path)], check=True)
+        with self.assertRaisesRegex(SystemExit, rf"Type mismatch[\s\S]*{theorem}") as error:
+            check_lean(path)
+        self.assertIn("decide", str(error.exception))
+
+    def test_history_drops_tail(self):
+        path = self.mutate("Stock.lean", "q :: qs => process (reserve s q) qs",
+                           "q :: _ => reserve s q")
+        src = path.read_text().replace("(ih (reserve s q)).trans (conserve s q)",
+                                        "conserve s q")
+        # Keep the original [2, 2] example, but weaken the step equation.
+        path.write_text(src[:src.index("example : firstOnly ⟨3, 2⟩ [2, 1]")] + """
+theorem process_empty (s : Stock) : process s [] = s := by rfl
+theorem process_next (s : Stock) (q : Nat) (qs : List Nat) :
+    process s (q :: qs) = reserve s q := by rfl
+
+""" + src[src.index("def release"):])
+        self.assert_rejected_by_audit(path, "process_next")
+
+    def test_serial_drops_second(self):
+        path = self.mutate("StockReview.lean", "serialHolds (available x y",
+                           "serialHolds (available x _y")
+        src = path.read_text().replace("first + approve (available - first) y", "first")
+        src = src[:src.index("  have bound")] + "  exact one_fits a x\n\n" + src[src.index("#eval"):]
+        path.write_text(src[:src.index("example : skipSecond 3 2 1")] + """
+theorem approval_rule (a x : Nat) :
+    approve a x = if x ≤ a then x else 0 := by rfl
+theorem serial_rule (a x y : Nat) :
+    serialHolds a x y = approve a x := by rfl
+""")
+        self.assert_rejected_by_audit(path, "serial_rule")
+
+    def test_missing_approval_rule(self):
+        path = self.mutate("StockReview.lean", "theorem approval_rule", "theorem other")
+        with self.assertRaisesRegex(SystemExit, "approval_rule"):
             check_lean(path)
 
     def test_missing_serial_bound(self):

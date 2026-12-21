@@ -41,3 +41,39 @@ example : reserve ⟨3, 2⟩ 0 = ⟨3, 2⟩ := by decide
 example : reserve ⟨3, 2⟩ 4 = ⟨3, 2⟩ := by decide
 example : reserve ⟨3, 2⟩ 3 = ⟨0, 5⟩ := by decide
 #eval process ⟨3, 2⟩ [2, 2]
+
+def firstOnly (s : Stock) : List Nat → Stock
+  | [] => s
+  | q :: _ => reserve s q
+
+theorem still_conserves (s : Stock) (qs : List Nat) :
+    total (firstOnly s qs) = total s := by
+  cases qs with
+  | nil => rfl
+  | cons q _ => exact conserve s q
+
+example : firstOnly ⟨3, 2⟩ [2, 2] = process ⟨3, 2⟩ [2, 2] := by decide
+
+example : firstOnly ⟨3, 2⟩ [2, 1] ≠ process ⟨3, 2⟩ [2, 1] := by decide
+example : process ⟨3, 2⟩ [2, 1] = ⟨0, 5⟩ := by decide
+example : process ⟨3, 2⟩ [4, 1] = ⟨2, 3⟩ := by decide
+
+theorem process_empty (s : Stock) : process s [] = s := by rfl
+
+theorem process_next (s : Stock) (q : Nat) (qs : List Nat) :
+    process s (q :: qs) = process (reserve s q) qs := by rfl
+
+def release (s : Stock) (q : Nat) : Stock :=
+  if 0 < q ∧ q ≤ s.held then ⟨s.free + q, s.held - q⟩ else s
+
+theorem release_rule (s : Stock) (q : Nat) :
+    ((0 < q ∧ q ≤ s.held) → release s q = ⟨s.free + q, s.held - q⟩) ∧
+    (¬ (0 < q ∧ q ≤ s.held) → release s q = s) := by
+  exact ⟨fun h => ite_eq_left h, fun h => ite_eq_right h⟩
+
+theorem undo (s : Stock) (q : Nat) (h : Fits s q) :
+    release (reserve s q) q = s := by
+  rw [(correct s q).1 h]
+  rw [(release_rule _ q).1 ⟨h.1, Nat.le_add_left q s.held⟩]
+  change Stock.mk (s.free - q + q) (s.held + q - q) = s
+  rw [Nat.sub_add_cancel h.2, Nat.add_sub_cancel]

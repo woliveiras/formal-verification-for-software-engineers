@@ -26,6 +26,10 @@ def replay (s : Balances) : List Nat → Balances
   | [] => s
   | x :: xs => replay (applyTransfer s.1 s.2 x) xs
 
+#eval replay (100, 0) [10, 101, 10]
+#eval replay (100, 0) [80, 30]
+#eval replay (100, 0) [30, 80]
+
 theorem history_total (s : Balances) (xs : List Nat) :
     (replay s xs).1 + (replay s xs).2 = s.1 + s.2 := by
   induction xs generalizing s with
@@ -33,7 +37,3 @@ theorem history_total (s : Balances) (xs : List Nat) :
   | cons x xs ih =>
     exact (ih (applyTransfer s.1 s.2 x)).trans
       (preserves_total s.1 s.2 x)
-
-#eval replay (100, 0) [10, 101, 10]
-#eval replay (100, 0) [80, 30]
-#eval replay (100, 0) [30, 80]

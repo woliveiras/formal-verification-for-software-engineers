@@ -9,7 +9,7 @@ Each link will work once its page is live on the blog.
 
 ## Read alongside the book
 
-Each [lab](labs/) is a separate file. Some pages reveal a file in stages. Append the blocks bearing the same filename in reading order, including the worked solutions when you are ready to compare them. Run one file at a time. Several chapters reuse names as the argument develops.
+For practice, start with an empty file in a separate directory such as `practice/`. For a reference run, use the complete [lab](labs/) as it stands. Appending a chapter block to the reference file can redeclare names. Some pages reveal a file in stages. Append the blocks bearing the same filename in reading order, including the worked solutions when you are ready to compare them. Run one file at a time. Several chapters reuse names as the argument develops.
 
 | Chapters | Run from this directory | What to check |
 | --- | --- | --- |
@@ -27,13 +27,16 @@ For an individual TLC run, copy the module and its two configurations to a scrat
 
 - [Boundary.lean](labs/Boundary.lean) is the second patch for chapter 24. Stop before `Required` and write the review first.
 - [Stock.lean](labs/Stock.lean) implements the inventory contract and proves conservation for finite histories. [StockReview.lean](labs/StockReview.lean) tests a two-order proposal, gives a counterexample and proves the serial bound.
+- [Discovery.lean](labs/Discovery.lean) accompanies the [tactics guide](https://woliveiras.com/books/formal-verification/appendices/tactics/). Use `exact?` and `apply?` to find candidates and check their types before using them.
 - [Logic.lean](labs/Logic.lean) and [Tactics.lean](labs/Tactics.lean) are the runnable examples for the reference pages.
 
 Run each with `lake env lean labs/Stock.lean`, substituting the name of the file. The runner also repeats both chapter 18 configurations with three workers in a temporary copy.
 
+The [last exercise](https://woliveiras.com/books/formal-verification/appendices/stock-reservations/) starts at `firstOnly` and `skipSecond`. Stop after the first comparison in each file. Find orders that distinguish the candidates before opening the remaining examples. The verifier checks the empty history, the recursive step, the approval policy and the serial calculation separately. It also checks concrete two-order cases outside the labs. The mutation tests compile each faulty candidate with its own weaker proof before requiring the independent audit to reject it.
+
 ## What the verifier checks
 
-Run `python3 check.py /path/to/tla2tools.jar` from the repository root. Each Lean listing runs independently. For proof chapters, the runner appends checks from [obligations.py](obligations.py) in memory. Lean must accept the named proofs at the expected types. Chapter 14, for example, has to satisfy the original debit, credit and rejection rules even if someone changes the chapter’s own definition of `Contract`.
+Run `python3 check.py /path/to/tla2tools.jar` from the repository root. Each Lean file runs independently. The TypeScript and Python labs run their own assertions. For proof chapters, the runner appends checks from [obligations.py](obligations.py) in memory. Lean must accept the named proofs at the expected types. Chapter 14, for example, has to satisfy the original debit, credit and rejection rules even if someone changes the chapter’s own definition of `Contract`.
 
 The runner requests axiom reports for the required proofs. It rejects missing reports, `sorryAx` and dependencies outside the standard principles `propext`, `Quot.sound` and `Classical.choice`. The two Race configurations both check `Safe` and differ only in `Recheck`. The two Progress configurations both check `EventuallyPaid` and differ only in the fairness assumption.
 

@@ -20,6 +20,14 @@ theorem rejected_unchanged (a b amount : Nat) (h : ¬ Valid a amount) :
     applyTransfer a b amount = (a, b) := by
   exact ite_eq_right h
 
+example (a b x : Nat) :
+    (applyTransfer a b x).1 = (if Valid a x then a - x else a) := by
+  by_cases h : Valid a x
+  · rw [exact_result a b x h]
+    change a - x = (if Valid a x then a - x else a)
+    rw [ite_eq_left h]
+  · rw [rejected_unchanged a b x h, ite_eq_right h]
+
 theorem preserves_total (a b amount : Nat) :
     (applyTransfer a b amount).1 + (applyTransfer a b amount).2 = a + b := by
   by_cases h : Valid a amount
@@ -55,3 +63,8 @@ theorem debit_from_contract (f : Move) (spec : Contract f)
 theorem meets_contract : Contract applyTransfer := by
   intro a b x
   exact ⟨exact_result a b x, rejected_unchanged a b x⟩
+
+theorem rejected_credit (f : Move) (spec : Contract f)
+    (a b x : Nat) (h : ¬ Valid a x) :
+    (f a b x).2 = b := by
+  rw [(spec a b x).2 h]

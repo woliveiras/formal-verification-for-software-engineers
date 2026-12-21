@@ -35,7 +35,7 @@ OUTPUTS = {
 LABS = sorted(
     [f"{i:02}.ts" for i in range(1, 6)]
     + [f"{i:02}.lean" for i in [*range(6, 18), 19, 21, 24]]
-    + ["Boundary.lean", "Stock.lean", "StockReview.lean", "Logic.lean", "Tactics.lean"]
+    + ["Boundary.lean", "Discovery.lean", "Stock.lean", "StockReview.lean", "Logic.lean", "Tactics.lean"]
     + ["22.py", "23.py", "Race.tla", "Progress.tla"]
     + [f"{name}.cfg" for name in TLC]
 )
@@ -125,7 +125,7 @@ def main(jar):
         elif path.suffix == ".py":
             check(path, sys.executable, "-E", path)
     check_models(jar, labs)
-    print("All 24 chapters, the stock project and both reference labs passed.")
+    print("All 24 chapters, the stock project and all reference labs passed.")
 
 
 if __name__ == "__main__":

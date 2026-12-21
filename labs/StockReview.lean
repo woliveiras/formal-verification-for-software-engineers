@@ -26,3 +26,19 @@ theorem serial_bound (a x y : Nat) : serialHolds a x y ≤ a := by
 
 #eval parallelHolds 3 2 2
 #eval serialHolds 3 2 2
+
+def skipSecond (a x _y : Nat) := approve a x
+
+theorem still_bounded (a x y : Nat) : skipSecond a x y ≤ a := one_fits a x
+
+example : skipSecond 3 2 2 = serialHolds 3 2 2 := by decide
+
+example : skipSecond 3 2 1 ≠ serialHolds 3 2 1 := by decide
+example : serialHolds 3 2 1 = 3 := by decide
+example : serialHolds 3 4 1 = 1 := by decide
+
+theorem approval_rule (a x : Nat) :
+    approve a x = if x ≤ a then x else 0 := by rfl
+
+theorem serial_rule (a x y : Nat) :
+    serialHolds a x y = approve a x + approve (a - approve a x) y := by rfl

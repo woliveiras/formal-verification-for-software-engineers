@@ -34,6 +34,8 @@ THEOREMS = {
     "12.lean": COUNTEREXAMPLE,
     "13.lean": {"noop_fails": f"¬ ({CONTRACT}) noop"},
     "14.lean": TRANSFER | {
+        "rejected_credit": f"""∀ (f : Move), ({CONTRACT}) f →
+            ∀ a b x : Nat, ¬ (0 < x ∧ x ≤ a) → (f a b x).2 = b""",
         "meets_contract": f"({CONTRACT}) applyTransfer",
         "credit": "∀ a b x : Nat, (0 < x ∧ x ≤ a) → (applyTransfer a b x).2 = b + x",
         "credit_from_contract": f"""∀ (f : Move), ({CONTRACT}) f →
@@ -77,7 +79,21 @@ THEOREMS = {
         "unchanged": "∀ a x : Nat, ¬ x ≤ a → debit a x = a",
         "never_more": "∀ a x : Nat, debit a x ≤ a",
     },
+    "Discovery.lean": {
+        "extend_limit": "∀ n m k : Nat, n ≤ m → k + n ≤ k + m",
+        "remaining_limit": "∀ a x y : Nat, x ≤ a → y ≤ a - x → x + y ≤ a",
+    },
     "Stock.lean": {
+        "still_conserves": """∀ (s : Stock) (qs : List Nat),
+            (firstOnly s qs).free + (firstOnly s qs).held = s.free + s.held""",
+        "release_rule": """∀ (s : Stock) (q : Nat),
+            ((0 < q ∧ q ≤ s.held) → release s q = ⟨s.free + q, s.held - q⟩) ∧
+            (¬ (0 < q ∧ q ≤ s.held) → release s q = s)""",
+        "undo": """∀ (s : Stock) (q : Nat),
+            (0 < q ∧ q ≤ s.free) → release (reserve s q) q = s""",
+        "process_empty": "∀ s : Stock, process s [] = s",
+        "process_next": """∀ (s : Stock) (q : Nat) (qs : List Nat),
+            process s (q :: qs) = process (reserve s q) qs""",
         "correct": """∀ (s : Stock) (q : Nat),
             ((0 < q ∧ q ≤ s.free) → reserve s q = ⟨s.free - q, s.held + q⟩) ∧
             (¬ (0 < q ∧ q ≤ s.free) → reserve s q = s)""",
@@ -87,11 +103,29 @@ THEOREMS = {
             (process s qs).free + (process s qs).held = s.free + s.held""",
     },
     "StockReview.lean": {
+        "still_bounded": "∀ a x y : Nat, skipSecond a x y ≤ a",
+        "approval_rule": "∀ a x : Nat, approve a x = (if x ≤ a then x else 0)",
+        "serial_rule": """∀ a x y : Nat,
+            serialHolds a x y = approve a x + approve (a - approve a x) y""",
         "one_fits": "∀ a x : Nat, approve a x ≤ a",
         "oversold": "parallelHolds 3 2 2 > 3",
         "serial_bound": "∀ a x y : Nat, serialHolds a x y ≤ a",
     },
     "Audit.lean": ORIGINAL,
+}
+
+
+WITNESSES = {
+    "Stock.lean": [
+        "process ⟨3, 2⟩ [2, 1] = ⟨0, 5⟩",
+        "process ⟨3, 2⟩ [4, 1] = ⟨2, 3⟩",
+        "firstOnly ⟨3, 2⟩ [2, 1] ≠ process ⟨3, 2⟩ [2, 1]",
+    ],
+    "StockReview.lean": [
+        "serialHolds 3 2 1 = 3",
+        "serialHolds 3 4 1 = 1",
+        "skipSecond 3 2 1 ≠ serialHolds 3 2 1",
+    ],
 }
 
 
@@ -102,4 +136,6 @@ def audit_source(name):
     return prefix + "".join(
         f"example : ({statement}) := {theorem}\n#print axioms {theorem}\n"
         for theorem, statement in names.items()
+    ) + "".join(
+        f"example : {claim} := by decide\n" for claim in WITNESSES.get(name, [])
     )
