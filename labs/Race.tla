@@ -22,4 +22,5 @@ Next == \/ \E i \in Workers : Read(i) \/ Write(i)
            /\ UNCHANGED vars
 
 Safe == debits <= 1
+Completed == (\A i \in Workers : pc[i] = "done") => debits = 1
 ====

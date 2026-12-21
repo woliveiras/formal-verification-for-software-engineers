@@ -37,3 +37,10 @@ theorem history_total (s : Balances) (xs : List Nat) :
   | cons x xs ih =>
     exact (ih (applyTransfer s.1 s.2 x)).trans
       (preserves_total s.1 s.2 x)
+
+theorem replay_empty (s : Balances) : replay s [] = s := by rfl
+
+theorem replay_next (s : Balances) (x : Nat) (xs : List Nat) :
+    replay s (x :: xs) = replay (applyTransfer s.1 s.2 x) xs := by rfl
+
+example : replay (10, 0) [10] = (0, 10) := by decide

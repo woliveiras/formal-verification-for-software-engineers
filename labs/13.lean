@@ -16,7 +16,8 @@ theorem noop_fails : ¬ Contract noop := by
   intro h
   have wrong := (h 100 0 10).1 (by decide)
   trace_state
-  exact (by decide : (100, 0) ≠ ((100 : Nat) - 10, 0 + 10)) wrong
+  have different : (100, 0) ≠ ((100 : Nat) - 10, 0 + 10) := by decide
+  exact different wrong
 
 theorem noop_fails_at_limit : ¬ Contract noop := by
   intro h

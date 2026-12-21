@@ -37,6 +37,7 @@ theorem capacity (s : Stock) (qs : List Nat) :
   | nil => rfl
   | cons q qs ih => exact (ih (reserve s q)).trans (conserve s q)
 
+example : ¬ Fits ⟨3, 2⟩ 0 := by decide
 example : reserve ⟨3, 2⟩ 0 = ⟨3, 2⟩ := by decide
 example : reserve ⟨3, 2⟩ 4 = ⟨3, 2⟩ := by decide
 example : reserve ⟨3, 2⟩ 3 = ⟨0, 5⟩ := by decide
@@ -62,6 +63,15 @@ theorem process_empty (s : Stock) : process s [] = s := by rfl
 
 theorem process_next (s : Stock) (q : Nat) (qs : List Nat) :
     process s (q :: qs) = process (reserve s q) qs := by rfl
+
+def firstTwo (s : Stock) (qs : List Nat) := process s (qs.take 2)
+
+theorem two_conserve (s : Stock) (qs : List Nat) :
+    total (firstTwo s qs) = total s := capacity s (qs.take 2)
+
+example : firstTwo ⟨3, 2⟩ [1, 1, 1] = ⟨1, 4⟩ := by decide
+example : process ⟨3, 2⟩ [1, 1, 1] = ⟨0, 5⟩ := by decide
+example : firstTwo ⟨3, 2⟩ [1, 1, 1] ≠ firstTwo (reserve ⟨3, 2⟩ 1) [1, 1] := by decide
 
 def release (s : Stock) (q : Nat) : Stock :=
   if 0 < q ∧ q ≤ s.held then ⟨s.free + q, s.held - q⟩ else s

@@ -9,12 +9,12 @@ from tempfile import TemporaryDirectory
 from obligations import THEOREMS, audit_source
 
 
-# The two runs of a model differ only by the indicated switch.
+# The atomic run also checks the debit count when all workers finish.
 RACE = "CONSTANT Recheck = {} INIT Init NEXT Next INVARIANT Safe"
 PROGRESS = "SPECIFICATION {} PROPERTY EventuallyPaid CHECK_DEADLOCK FALSE"
 TLC = {
     "Stale": ("Race", RACE.format("FALSE"), 12, "Invariant Safe is violated"),
-    "Atomic": ("Race", RACE.format("TRUE"), 0, "No error has been found"),
+    "Atomic": ("Race", RACE.format("TRUE") + " INVARIANT Completed", 0, "No error has been found"),
     "Stall": ("Progress", PROGRESS.format("Base"), 13,
               "Temporal property EventuallyPaid was violated"),
     "Fair": ("Progress", PROGRESS.format("Fair"), 0, "No error has been found"),
@@ -82,12 +82,29 @@ def check_config(path):
         raise SystemExit(f"{path}: expected {required!r}, got {actual!r}")
 
 
+def check_progress(path):
+    # The exercise depends on deriving eventual payment from weak fairness.
+    # Pin the premises and the question separately from the configuration.
+    expected = r"""---- MODULE Progress ----
+VARIABLE paid
+Init == paid = FALSE
+Pay == /\ ~paid /\ paid' = TRUE
+Base == Init /\ [][Pay]_paid
+Fair == Base /\ WF_paid(Pay)
+EventuallyPaid == <>paid
+===="""
+    if path.read_text().split() != expected.split():
+        raise SystemExit(f"{path}: review Base, WF_paid(Pay) and EventuallyPaid against the reference")
+
+
 def check_models(jar, labs):
     with TemporaryDirectory() as work:
         for name in LABS:
             if name.endswith((".cfg", ".tla")):
                 shutil.copy(labs / name, work)
+        check_progress(Path(work) / "Progress.tla")
         run_configs(jar, work, TLC)
+        check_no_debit_mutation(jar, work)
         race = Path(work) / "Race.tla"
         original = race.read_text()
         workers = "Workers == {1, 2}"
@@ -96,6 +113,22 @@ def check_models(jar, labs):
         race.write_text(original.replace(workers, "Workers == {1, 2, 3}"))
         print("Repeating the race with three workers")
         run_configs(jar, work, ("Stale", "Atomic"))
+
+
+def check_no_debit_mutation(jar, work):
+    race = Path(work) / "Race.tla"
+    source = race.read_text()
+    guard = r"IF Recheck /\ debits > 0"
+    if source.count(guard) != 1:
+        raise SystemExit("Race.tla: review the write guard for the no-debit experiment")
+    with TemporaryDirectory() as test:
+        (Path(test) / race.name).write_text(source.replace(guard, "IF Recheck"))
+        shutil.copy(Path(work) / "Atomic.cfg", test)
+        output = check("Atomic with no debit", "java", "-cp", jar, "tlc2.TLC",
+                       "-workers", "1", "-config", "Atomic.cfg", race.name,
+                       expected=12, cwd=test)
+        if "Invariant Completed is violated" not in output:
+            raise SystemExit(f"Atomic: expected a terminal state with no debit\n{output}")
 
 
 def run_configs(jar, work, configs):
@@ -126,6 +159,7 @@ def main(jar):
         elif path.suffix == ".py":
             check(path, sys.executable, "-E", path)
     check_models(jar, labs)
+    check("verifier regression tests", sys.executable, "-m", "unittest", "-v", "test_check")
     print("All 24 chapters, the stock project and all reference labs passed.")
 
 

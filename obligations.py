@@ -54,6 +54,9 @@ THEOREMS = {
         "rejected": "∀ a x : Nat, ¬ (0 < x ∧ x ≤ a) → validate a x = none",
     },
     "16.lean": TRANSFER | {
+        "replay_empty": "∀ s : Nat × Nat, replay s [] = s",
+        "replay_next": """∀ (s : Nat × Nat) (x : Nat) (xs : List Nat),
+            replay s (x :: xs) = replay (applyTransfer s.1 s.2 x) xs""",
         "history_total": """∀ (s : Nat × Nat) (xs : List Nat),
             (replay s xs).1 + (replay s xs).2 = s.1 + s.2"""
     },
@@ -95,6 +98,8 @@ THEOREMS = {
         "remaining_limit": "∀ a x y : Nat, x ≤ a → y ≤ a - x → x + y ≤ a",
     },
     "Stock.lean": {
+        "two_conserve": """∀ (s : Stock) (qs : List Nat),
+            (firstTwo s qs).free + (firstTwo s qs).held = s.free + s.held""",
         "still_conserves": """∀ (s : Stock) (qs : List Nat),
             (firstOnly s qs).free + (firstOnly s qs).held = s.free + s.held""",
         "release_rule": """∀ (s : Stock) (q : Nat),
@@ -133,6 +138,10 @@ WITNESSES = {
         "validate 100 0 = none",
         "validate 3 10 = none",
     ],
+    "16.lean": [
+        "replay (10, 0) [10] = (0, 10)",
+        "replay (100, 0) [0, 10] = (90, 10)",
+    ],
     "19.lean": [
         "post [] ⟨1, 10⟩ = ([⟨1, 10⟩], .created)",
         "post [⟨1, 10⟩] ⟨2, 10⟩ = ([⟨2, 10⟩, ⟨1, 10⟩], .created)",
@@ -140,6 +149,9 @@ WITNESSES = {
         "post [⟨1, 10⟩] ⟨1, 20⟩ = ([⟨1, 10⟩], .conflict)",
     ],
     "Stock.lean": [
+        "¬ Fits ⟨3, 2⟩ 0",
+        "process ⟨3, 2⟩ [1, 1, 1] = ⟨0, 5⟩",
+        "firstTwo ⟨3, 2⟩ [1, 1, 1] = ⟨1, 4⟩",
         "process ⟨3, 2⟩ [2, 1] = ⟨0, 5⟩",
         "process ⟨3, 2⟩ [4, 1] = ⟨2, 3⟩",
         "firstOnly ⟨3, 2⟩ [2, 1] ≠ process ⟨3, 2⟩ [2, 1]",

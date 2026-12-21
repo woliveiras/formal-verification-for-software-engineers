@@ -4,7 +4,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from subprocess import run
 
-from check import check_config, check_lean
+from check import check_config, check_lean, check_progress
 
 
 class VerificationTests(unittest.TestCase):
@@ -53,10 +53,11 @@ class VerificationTests(unittest.TestCase):
         self.assertIn("Valid 1 1", result.stdout)
 
     def test_changed_boundary(self):
-        # Chapter 16 has no full-balance example to catch the altered domain.
+        # Remove the local witness so only the independent audit catches the change.
         path = self.mutate("16.lean", "amount ≤ balance", "amount < balance")
         path.write_text(path.read_text().replace("Nat.sub_add_cancel h.2",
                                                  "Nat.sub_add_cancel (Nat.le_of_lt h.2)"))
+        path.write_text(path.read_text().split("example : replay (10, 0)")[0])
         with self.assertRaisesRegex(SystemExit, "exact_result"):
             check_lean(path)
 
@@ -114,6 +115,29 @@ class VerificationTests(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, r"Type mismatch[\s\S]*seen"):
             check_lean(path)
 
+    def test_replay_discards_full_balance(self):
+        path = self.work / "16.lean"
+        src = Path("labs/16.lean").read_text().split("example : replay (10, 0)")[0]
+        # Weaken the local step as well as replay and its conservation proof.
+        path.write_text(src.replace("s.1 s.2 x)", "s.1 s.2 (if x = s.1 then 0 else x))"))
+        self.assert_rejected_by_audit(path, "replay_next")
+
+    def test_missing_empty_equation(self):
+        path = self.mutate("16.lean", "theorem replay_empty", "theorem other")
+        with self.assertRaisesRegex(SystemExit, "replay_empty"):
+            check_lean(path)
+
+    def test_missing_stock_admission(self):
+        path = self.mutate("Stock.lean", "0 < q ∧ q ≤ s.free", "0 ≤ q ∧ q ≤ s.free")
+        src = path.read_text().replace("example : ¬ Fits ⟨3, 2⟩ 0 := by decide", "")
+        # Preserve the original positive-quantity requirement for undo.
+        src = src.replace("(q : Nat) (h : Fits s q)", "(q : Nat) (h : 0 < q ∧ q ≤ s.free)")
+        path.write_text(src.replace("\n  rw [(correct s q).1 h]",
+                                    "\n  rw [(correct s q).1 ⟨Nat.zero_le q, h.2⟩]"))
+        run(["lake", "env", "lean", "-DwarningAsError=true", str(path)], check=True)
+        with self.assertRaisesRegex(SystemExit, "¬Fits|¬ Fits"):
+            check_lean(path)
+
     def test_history_drops_tail(self):
         path = self.mutate("Stock.lean", "q :: qs => process (reserve s q) qs",
                            "q :: _ => reserve s q")
@@ -125,7 +149,8 @@ theorem process_empty (s : Stock) : process s [] = s := by rfl
 theorem process_next (s : Stock) (q : Nat) (qs : List Nat) :
     process s (q :: qs) = reserve s q := by rfl
 
-""" + src[src.index("def release"):])
+""" + src[src.index("def firstTwo"):src.index("example : firstTwo")] +
+                        src[src.index("def release"):])
         self.assert_rejected_by_audit(path, "process_next")
 
     def test_serial_drops_second(self):
@@ -151,9 +176,15 @@ theorem serial_rule (a x y : Nat) :
         with self.assertRaisesRegex(SystemExit, "serial_bound"):
             check_lean(path)
 
+    def test_fairness_cannot_assume_payment(self):
+        path = self.mutate("Progress.tla", "WF_paid(Pay)", "<>paid")
+        with self.assertRaisesRegex(SystemExit, "WF_paid"):
+            check_progress(path)
+
     def test_model_obligations(self):
         for name, old, new in [
             ("Atomic.cfg", "INVARIANT Safe", ""),
+            ("Atomic.cfg", "INVARIANT Completed", ""),
             ("Stale.cfg", "INVARIANT Safe", ""),
             ("Fair.cfg", "PROPERTY EventuallyPaid", ""),
             ("Stall.cfg", "PROPERTY EventuallyPaid", ""),

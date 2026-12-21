@@ -9,6 +9,7 @@ example (xs : List Nat) : xs ++ [] = xs := by
   | nil => rfl
   | cons y ys ih =>
     change y :: (ys ++ []) = y :: ys
+    trace_state
     rw [ih]
 
 theorem append_event (step : Nat → Nat → Nat) (s x : Nat)
