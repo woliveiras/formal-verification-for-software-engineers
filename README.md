@@ -9,7 +9,7 @@ Each link will work once its page is live on the blog.
 
 ## Read alongside the book
 
-Each listing in [labs](labs/) is a separate file. Save it under its given name if you copy it from a chapter. Run one file at a time. Several chapters reuse names as the argument develops.
+Each [lab](labs/) is a separate file. Some pages reveal a file in stages. Append the blocks bearing the same filename in reading order, including the worked solutions when you are ready to compare them. Run one file at a time. Several chapters reuse names as the argument develops.
 
 | Chapters | Run from this directory | What to check |
 | --- | --- | --- |
@@ -22,6 +22,14 @@ Each listing in [labs](labs/) is a separate file. Save it under its given name i
 Tested with Node 26.11.1, Lean 4.37.1, Python 3.15, Java 27 and [TLC from TLA+ tools 1.8.0](https://github.com/tlaplus/tlaplus/releases/tag/v1.8.0). Download `tla2tools.jar` from that release. Run the entire suite with `python3 check.py /path/to/tla2tools.jar`. The runner checks the expected TLC errors in a temporary directory, so an arbitrary tool failure cannot count as a counterexample.
 
 For an individual TLC run, copy the module and its two configurations to a scratch directory. From there run `java -cp /path/to/tla2tools.jar tlc2.TLC -workers 1 -config Stale.cfg Race.tla`. Substitute the configuration and module from the table. TLC writes diagnostic files there.
+
+## Practice and final project
+
+- [Boundary.lean](labs/Boundary.lean) is the second patch for chapter 24. Stop before `Required` and write the review first.
+- [Stock.lean](labs/Stock.lean) implements the inventory contract and proves conservation for finite histories. [StockReview.lean](labs/StockReview.lean) tests a two-order proposal, gives a counterexample and proves the serial bound.
+- [Logic.lean](labs/Logic.lean) and [Tactics.lean](labs/Tactics.lean) are the runnable examples for the reference pages.
+
+Run each with `lake env lean labs/Stock.lean`, substituting the name of the file. The runner also repeats both chapter 18 configurations with three workers in a temporary copy.
 
 ## What the verifier checks
 

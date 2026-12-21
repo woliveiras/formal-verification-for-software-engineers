@@ -11,4 +11,5 @@ def noop (a b _x : Nat) := (a, b)
 theorem noop_fails : ¬ Contract noop := by
   intro h
   have wrong := (h 100 0 10).1 (by decide)
+  trace_state
   exact (by decide : (100, 0) ≠ ((100 : Nat) - 10, 0 + 10)) wrong

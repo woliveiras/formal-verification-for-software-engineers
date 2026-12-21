@@ -26,14 +26,22 @@ ORIGINAL = NOOP | COUNTEREXAMPLE | TRANSFER
 # The keys are required declaration names. Checks for printed values and
 # concrete boundary examples complement these universal statements.
 THEOREMS = {
-    "09.lean": NOOP,
+    "09.lean": NOOP | {"swap_preserves_total": f"({CONSERVES}) swap"},
     "10.lean": {
         "append_event": """∀ (step : Nat → Nat → Nat) (s x : Nat) (xs : List Nat),
             replay step s (xs ++ [x]) = step (replay step s xs) x"""
     },
     "12.lean": COUNTEREXAMPLE,
     "13.lean": {"noop_fails": f"¬ ({CONTRACT}) noop"},
-    "14.lean": TRANSFER | {"meets_contract": f"({CONTRACT}) applyTransfer"},
+    "14.lean": TRANSFER | {
+        "meets_contract": f"({CONTRACT}) applyTransfer",
+        "credit": "∀ a b x : Nat, (0 < x ∧ x ≤ a) → (applyTransfer a b x).2 = b + x",
+        "credit_from_contract": f"""∀ (f : Move), ({CONTRACT}) f →
+            ∀ a b x : Nat, (0 < x ∧ x ≤ a) → (f a b x).2 = b + x""",
+        "debit_from_contract": f"""∀ (f : Move), ({CONTRACT}) f →
+            ∀ a b x : Nat, (0 < x ∧ x ≤ a) → (f a b x).1 = a - x""",
+    },
+    "11.lean": {"fits_before": "10 ≤ (100 : Nat)"},
     "15.lean": {
         "restore": """∀ (a : Nat) (x : {n : Nat // 0 < n ∧ n ≤ a}),
             debit a x + x.val = a"""
@@ -52,6 +60,36 @@ THEOREMS = {
         "green": f"({CONSERVES}) patch",
         "reject": f"¬ ({CONTRACT}) patch",
         "gap": f"¬ (∀ f, ({CONSERVES}) f → ({CONTRACT}) f)",
+    },
+    "Boundary.lean": {
+        "proposed_contract": """∀ a b x : Nat,
+            ((0 < x ∧ x < a) → proposed a b x = (a - x, b + x)) ∧
+            (¬ (0 < x ∧ x < a) → proposed a b x = (a, b))""",
+        "unchanged_total": f"({CONSERVES}) proposed",
+        "boundary_failure": "¬ (∀ a b x : Nat, 0 < x → x ≤ a → proposed a b x = (a - x, b + x))",
+    },
+    "Logic.lean": {
+        "witness": "∃ x : Nat, 0 < x ∧ x ≤ 3",
+        "fits_one": "∀ a : Nat, (0 < 1 ∧ 1 ≤ a) ↔ 1 ≤ a",
+    },
+    "Tactics.lean": {
+        "restored": "∀ a x : Nat, x ≤ a → debit a x + x = a",
+        "unchanged": "∀ a x : Nat, ¬ x ≤ a → debit a x = a",
+        "never_more": "∀ a x : Nat, debit a x ≤ a",
+    },
+    "Stock.lean": {
+        "correct": """∀ (s : Stock) (q : Nat),
+            ((0 < q ∧ q ≤ s.free) → reserve s q = ⟨s.free - q, s.held + q⟩) ∧
+            (¬ (0 < q ∧ q ≤ s.free) → reserve s q = s)""",
+        "conserve": """∀ (s : Stock) (q : Nat),
+            (reserve s q).free + (reserve s q).held = s.free + s.held""",
+        "capacity": """∀ (s : Stock) (qs : List Nat),
+            (process s qs).free + (process s qs).held = s.free + s.held""",
+    },
+    "StockReview.lean": {
+        "one_fits": "∀ a x : Nat, approve a x ≤ a",
+        "oversold": "parallelHolds 3 2 2 > 3",
+        "serial_bound": "∀ a x y : Nat, serialHolds a x y ≤ a",
     },
     "Audit.lean": ORIGINAL,
 }

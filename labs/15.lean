@@ -12,3 +12,6 @@ theorem restore (a : Nat) (x : Amount a) :
 #eval (validate 100 10).map (debit 100)
 #eval (validate 100 0).map (debit 100)
 #eval (validate 3 10).map (debit 3)
+
+#eval (validate 100 80).map (debit 100)
+#eval (validate 20 80).map (debit 20)

@@ -10,3 +10,5 @@ def noop (a b _x : Nat) : Balances := (a, b)
 #check Conserves noop
 #check (fun (h : Conserves noop) => h 100 0 10)
 #eval decide ((noop 100 0 10).2 = 10)
+
+#check (fun (h : Conserves noop) => h 20 7 3)

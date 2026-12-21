@@ -30,3 +30,15 @@ assert.equal(inputs.length, 4410)
 const first = inputs.find(fails)
 if (first) console.log(first, shrink(first))
 assert.equal(fails([1, 0, 1]), true)
+
+function creditOnly([a, b, x]: Input) {
+  return [a, b + x]
+}
+
+const missed = inputs.find(input => {
+  const [a, b, x] = input
+  const [afterA, afterB] = creditOnly(input)
+  assert.equal(afterB, b + x)
+  return afterA !== a - x || afterA + afterB !== a + b
+})
+assert.deepEqual(missed, [20, 20, 20])

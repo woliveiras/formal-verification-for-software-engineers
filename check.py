@@ -25,14 +25,17 @@ OUTPUTS = {
     "08.lean": ["Conserves noop : Prop", "false"],
     "10.lean": ["22"],
     "11.lean": ["90", "100", "false"],
-    "15.lean": ["some 90", "none", "none"],
+    "15.lean": ["some 90", "none", "none", "some 20", "none"],
     "16.lean": ["(80, 20)", "(20, 80)", "(70, 30)"],
     "17.lean": ["{ recorded := true, debits := 1 }", "{ recorded := true, debits := 2 }"],
-    "19.lean": ["Reply.duplicate", "Reply.conflict", "2"],
+    "19.lean": ["Reply.duplicate", "Reply.conflict", "2", "Reply.duplicate", "Reply.conflict"],
+    "Stock.lean": ["{ free := 1, held := 4 }"],
+    "StockReview.lean": ["4", "2"],
 }
 LABS = sorted(
     [f"{i:02}.ts" for i in range(1, 6)]
     + [f"{i:02}.lean" for i in [*range(6, 18), 19, 21, 24]]
+    + ["Boundary.lean", "Stock.lean", "StockReview.lean", "Logic.lean", "Tactics.lean"]
     + ["22.py", "23.py", "Race.tla", "Progress.tla"]
     + [f"{name}.cfg" for name in TLC]
 )
@@ -83,13 +86,26 @@ def check_models(jar, labs):
         for name in LABS:
             if name.endswith((".cfg", ".tla")):
                 shutil.copy(labs / name, work)
-        for config, (model, _, status, marker) in TLC.items():
-            path = Path(work) / f"{config}.cfg"
-            check_config(path)
-            output = check(path.name, "java", "-cp", jar, "tlc2.TLC", "-workers", "1",
-                           "-config", path.name, model + ".tla", expected=status, cwd=work)
-            if marker not in output:
-                raise SystemExit(f"{path.name}: expected {marker!r}\n{output}")
+        run_configs(jar, work, TLC)
+        race = Path(work) / "Race.tla"
+        original = race.read_text()
+        workers = "Workers == {1, 2}"
+        if original.count(workers) != 1:
+            raise SystemExit("Race.tla: expected two workers in the original exercise")
+        race.write_text(original.replace(workers, "Workers == {1, 2, 3}"))
+        print("Repeating the race with three workers")
+        run_configs(jar, work, ("Stale", "Atomic"))
+
+
+def run_configs(jar, work, configs):
+    for config in configs:
+        model, _, status, marker = TLC[config]
+        path = Path(work) / f"{config}.cfg"
+        check_config(path)
+        output = check(path.name, "java", "-cp", jar, "tlc2.TLC", "-workers", "1",
+                       "-config", path.name, model + ".tla", expected=status, cwd=work)
+        if marker not in output:
+            raise SystemExit(f"{path.name}: expected {marker!r}\n{output}")
 
 
 def main(jar):
@@ -109,7 +125,7 @@ def main(jar):
         elif path.suffix == ".py":
             check(path, sys.executable, "-E", path)
     check_models(jar, labs)
-    print("All 24 chapter labs matched the expected outcomes.")
+    print("All 24 chapters, the stock project and both reference labs passed.")
 
 
 if __name__ == "__main__":

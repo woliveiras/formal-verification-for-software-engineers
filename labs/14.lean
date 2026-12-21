@@ -25,7 +25,10 @@ theorem preserves_total (a b amount : Nat) :
   by_cases h : Valid a amount
   · rw [exact_result a b amount h]
     change a - amount + (b + amount) = a + b
-    rw [Nat.add_comm b amount, ← Nat.add_assoc, Nat.sub_add_cancel h.2]
+    trace_state
+    rw [Nat.add_comm b amount]
+    rw [← Nat.add_assoc]
+    rw [Nat.sub_add_cancel h.2]
   · rw [rejected_unchanged a b amount h]
 
 example : applyTransfer 100 0 10 = (90, 10) := by decide
@@ -33,6 +36,21 @@ example : applyTransfer 100 0 101 = (100, 0) := by decide
 example : applyTransfer 100 0 100 = (0, 100) := by decide
 example : ¬ Valid 100 0 := by decide
 example : applyTransfer 100 0 0 = (100, 0) := by decide
+
+theorem credit (a b x : Nat) (h : Valid a x) :
+    (applyTransfer a b x).2 = b + x := by
+  rw [exact_result a b x h]
+
+theorem credit_from_contract (f : Move) (spec : Contract f)
+    (a b x : Nat) (h : Valid a x) :
+    (f a b x).2 = b + x := by
+  trace_state
+  rw [(spec a b x).1 h]
+
+theorem debit_from_contract (f : Move) (spec : Contract f)
+    (a b x : Nat) (h : Valid a x) :
+    (f a b x).1 = a - x := by
+  rw [(spec a b x).1 h]
 
 theorem meets_contract : Contract applyTransfer := by
   intro a b x

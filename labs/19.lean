@@ -17,7 +17,9 @@ def post (rows : List Entry) (e : Entry) : List Entry × Reply :=
 theorem retry_same (rows : List Entry) (e : Entry) :
     (post (post rows e).1 e).1 = (post rows e).1 := by
   cases h : rows.find? (fun row => row.key == e.key) with
-  | none => simp [post, h]
+  | none =>
+    trace_state
+    simp [post, h]
   | some old =>
     by_cases same : old.amount = e.amount
     · simp [post, h, same]
@@ -32,3 +34,9 @@ def ledger := (post [] saved).1
 example : post ledger saved = (ledger, .duplicate) := by decide
 example : post ledger ⟨1, 20⟩ = (ledger, .conflict) := by decide
 example : (post ledger ⟨2, 10⟩).1.length = 2 := by decide
+
+def corrupt : List Entry := [saved, ⟨1, 20⟩]
+#eval (post corrupt saved).2
+#eval (post corrupt.reverse saved).2
+example : (post corrupt saved).1 = corrupt := by decide
+example : (post corrupt.reverse saved).1 = corrupt.reverse := by decide

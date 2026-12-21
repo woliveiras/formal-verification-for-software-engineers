@@ -29,9 +29,16 @@ if __name__ == "__main__":
     from tempfile import TemporaryDirectory
     with TemporaryDirectory() as folder:
         path = folder + "/lab.db"
-        replies = []
-        for key, amount in [("A", 10), ("A", 10), ("A", 20)]:
-            replies.append(post(path, key, amount))
-            print(BUILD, key, replies[-1], rows(path))
-        assert replies == ["created", "duplicate", "conflict"]
-        assert rows(path) == [("A", 10)]
+        cases = [
+            ("A", 10, "created", {"A": 10}),
+            ("A", 10, "duplicate", {"A": 10}),
+            ("A", 20, "conflict", {"A": 10}),
+            ("B", 10, "created", {"A": 10, "B": 10}),
+        ]
+        for key, amount, expected, ledger in cases:
+            reply = post(path, key, amount)
+            entries = rows(path)
+            print(BUILD, key, reply, entries)
+            assert reply == expected
+            assert len(entries) == len(ledger)
+            assert dict(entries) == ledger

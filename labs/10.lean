@@ -9,4 +9,6 @@ theorem append_event (step : Nat → Nat → Nat) (s x : Nat)
     replay step s (xs ++ [x]) = step (replay step s xs) x := by
   induction xs generalizing s with
   | nil => rfl
-  | cons y ys ih => exact ih (step s y)
+  | cons y ys ih =>
+    trace_state
+    exact ih (step s y)

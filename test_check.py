@@ -48,8 +48,22 @@ class VerificationTests(unittest.TestCase):
 
     def test_unreviewed_axiom(self):
         path = self.mutate("09.lean", "theorem noop_preserves_total", "axiom noop_preserves_total")
-        path.write_text(path.read_text().split(" := by")[0] + "\n")
+        path.write_text(path.read_text().replace(" := by\n  trace_state\n  rfl", "", 1))
         with self.assertRaisesRegex(SystemExit, "unexpected axioms"):
+            check_lean(path)
+
+    def test_stock_contract_cannot_change_with_implementation(self):
+        path = self.mutate("Stock.lean", "q ≤ s.free", "q < s.free")
+        # Adapt the arithmetic proof and remove the boundary witness.
+        src = path.read_text().replace("Nat.sub_add_cancel h.2",
+                                       "Nat.sub_add_cancel (Nat.le_of_lt h.2)")
+        path.write_text(src.replace("example : reserve ⟨3, 2⟩ 3 = ⟨0, 5⟩ := by decide", ""))
+        with self.assertRaisesRegex(SystemExit, r"Type mismatch[\s\S]*correct"):
+            check_lean(path)
+
+    def test_missing_serial_bound(self):
+        path = self.mutate("StockReview.lean", "theorem serial_bound", "theorem other")
+        with self.assertRaisesRegex(SystemExit, "serial_bound"):
             check_lean(path)
 
     def test_model_obligations(self):
