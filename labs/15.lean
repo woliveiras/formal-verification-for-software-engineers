@@ -15,6 +15,12 @@ theorem restore (a : Nat) (x : Amount a) :
 
 #eval (validate 100 100).map (debit 100)
 
+example (a b x : Nat) (h : x ≤ a) :
+    (if x ≤ a then a - x else a) + (b + x) = a + b := by
+  simp [h]
+  trace_state
+  rw [Nat.add_comm b x, ← Nat.add_assoc, Nat.sub_add_cancel h]
+
 theorem accepted (a x : Nat) (h : 0 < x ∧ x ≤ a) :
     (validate a x).map Subtype.val = some x := by
   simp [validate, h]

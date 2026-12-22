@@ -26,6 +26,14 @@ ORIGINAL = NOOP | COUNTEREXAMPLE | TRANSFER
 # The keys are required declaration names. Checks for printed values and
 # concrete boundary examples complement these universal statements.
 THEOREMS = {
+    "Review.lean": NOOP | {
+        "exact_result": TRANSFER["exact_result"],
+        "rejected_unchanged": TRANSFER["rejected_unchanged"],
+        "can_transfer_entire_balance": "∀ a b : Nat, 0 < a → applyTransfer a b a = (0, b + a)",
+    },
+    "Strict.lean": {
+        "rejected": "∀ a x : Nat, ¬ (0 < x ∧ x ≤ a) → validate a x = none",
+    },
     "09.lean": NOOP | {"swap_preserves_total": f"({CONSERVES}) swap"},
     "10.lean": {
         "append_event": """∀ (step : Nat → Nat → Nat) (s x : Nat) (xs : List Nat),
@@ -46,7 +54,10 @@ THEOREMS = {
         "debit_from_contract": f"""∀ (f : Move), ({CONTRACT}) f →
             ∀ a b x : Nat, (0 < x ∧ x ≤ a) → (f a b x).1 = a - x""",
     },
-    "11.lean": {"fits_before": "10 ≤ (100 : Nat)"},
+    "11.lean": {
+        "fits_before": "10 ≤ (100 : Nat)",
+        "debit_value": "∀ (a x : Nat) (h : x ≤ a), debit a x h = a - x",
+    },
     "15.lean": {
         "restore": """∀ (a : Nat) (x : {n : Nat // 0 < n ∧ n ≤ a}),
             debit a x + x.val = a""",
@@ -71,7 +82,7 @@ THEOREMS = {
         "retry_same": """∀ (rows : List Entry) (e : Entry),
             (post (post rows e).1 e).1 = (post rows e).1"""
     },
-    "21.lean": ORIGINAL,
+    "21.lean": ORIGINAL | {"meets_contract": f"({CONTRACT}) applyTransfer"},
     "24.lean": {
         "green": f"({CONSERVES}) patch",
         "reject": f"¬ ({CONTRACT}) patch",
@@ -85,6 +96,7 @@ THEOREMS = {
         "boundary_failure": "¬ (∀ a b x : Nat, 0 < x → x ≤ a → proposed a b x = (a - x, b + x))",
     },
     "Logic.lean": {
+        "zero_of_no_positive": "∀ count : Nat, ¬ 0 < count → count = 0",
         "witness": "∃ x : Nat, 0 < x ∧ x ≤ 3",
         "fits_one": "∀ a : Nat, (0 < 1 ∧ 1 ≤ a) ↔ 1 ≤ a",
     },
@@ -139,6 +151,10 @@ THEOREMS = {
 
 
 WITNESSES = {
+    "Strict.lean": [
+        "validate 100 100 = none",
+        "(validate 100 10).map Subtype.val = some 10",
+    ],
     "11.lean": ["debit 100 100 (by decide) = 0"],
     "14.lean": ["applyTransfer 100 7 10 = (90, 17)"],
     "15.lean": [
@@ -158,6 +174,10 @@ WITNESSES = {
     ],
     "Stock.lean": [
         "¬ Fits ⟨3, 2⟩ 0",
+        "firstOnly ⟨3, 2⟩ [2, 2] = ⟨1, 4⟩",
+        "firstOnly ⟨3, 2⟩ [4, 1] = ⟨3, 2⟩",
+        "firstTwo ⟨3, 2⟩ [2, 3] = ⟨1, 4⟩",
+        "firstTwo ⟨3, 2⟩ [4, 1, 1] = ⟨2, 3⟩",
         "process ⟨3, 2⟩ [1, 1, 1] = ⟨0, 5⟩",
         "firstTwo ⟨3, 2⟩ [1, 1, 1] = ⟨1, 4⟩",
         "process ⟨3, 2⟩ [2, 1] = ⟨0, 5⟩",
@@ -170,7 +190,50 @@ WITNESSES = {
         "serialHolds 3 2 1 = 3",
         "serialHolds 3 4 1 = 1",
         "skipSecond 3 2 1 ≠ serialHolds 3 2 1",
+        "skipSecond 3 2 2 = 2",
+        "skipSecond 3 2 1 = 2",
+        "skipSecond 3 4 1 = 0",
     ],
+}
+
+
+# Alternate proof shapes still have to establish the original conclusions.
+PRACTICE_BRIDGES = """theorem fromGuard (f : Nat → Nat → Nat)
+    (spec : ∀ a x, f a x = if 0 < x ∧ x ≤ a then x else 0) : ByEquation f := by
+  apply (same_policy f).mp
+  intro a x
+  rw [spec a x]
+  exact ⟨fun h => ite_eq_left h, fun h => ite_eq_right h⟩
+
+theorem over (n : Nat) (count : n = 4) : n > 3 := by
+  rw [count]
+  decide
+"""
+
+PRACTICE_PROOFS = {
+    # Correctness and undo may use the reader's equivalent admission predicate.
+    "correct": """by
+  first
+  | exact correct
+  | intro s q
+    rw [← auditAdmission s q]
+    exact correct s q""",
+    "undo": """by
+  first
+  | exact undo
+  | intro s q
+    rw [← auditAdmission s q]
+    exact undo s q""",
+    "approval_rule": """by
+  first
+  | exact approval_rule
+  | exact (PolicyCheck.same_policy approve).mp approval_rule
+  | exact PolicyCheck.fromGuard approve approval_rule""",
+    "oversold": """by
+  first
+  | exact oversold
+  | exact Nat.not_le.mp oversold
+  | exact PolicyCheck.over _ oversold""",
 }
 
 
@@ -180,11 +243,21 @@ def audit_source(name, *, requirements=None, witnesses=None, practice=False):
     claims = WITNESSES.get(name, []) if witnesses is None else witnesses
     prefix = "open Transfer\n" if name in ("Audit.lean", "21.lean") else ""
     checks = [prefix]
+    if name in ("Stock.lean", "Release.lean"):
+        # Check admission itself, even if reserve and its proof use a different guard.
+        checks.append("""theorem auditAdmission (s : Stock) (q : Nat) :
+    Fits s q ↔ 0 < q ∧ q ≤ s.1 := by
+  first
+  | exact Iff.rfl
+  | exact fits_rule s q
+  | fail "Check Fits against the admission policy. For an equivalent definition, prove fits_rule (s : Stock) (q : Nat) : Fits s q ↔ 0 < q ∧ q ≤ s.1"
+#print axioms auditAdmission
+""")
     for theorem, statement in names.items():
-        proof = theorem
-        if practice and theorem == "approval_rule":
-            proof = ("by first | exact approval_rule "
-                     "| exact (PolicyCheck.same_policy approve).mp approval_rule")
+        proof = PRACTICE_PROOFS.get(theorem, theorem) if practice else theorem
         checks.append(f"example : ({statement}) := {proof}\n#print axioms {theorem}\n")
-    checks.extend(f"example : {claim} := by decide\n" for claim in claims)
+    for claim in claims:
+        # A student may decide the guard directly without a Decidable instance for Fits.
+        proof = "zero_rejected _" if practice and claim == "¬ Fits ⟨3, 2⟩ 0" else "by decide"
+        checks.append(f"example : {claim} := {proof}\n")
     return "".join(checks)

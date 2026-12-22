@@ -14,6 +14,9 @@ theorem extend_limit (n m k : Nat) (h : n ≤ m) : k + n ≤ k + m := by
 example (n m k : Nat) (h : n ≤ m) : k + n ≤ k + m := by
   exact Nat.add_le_add_iff_left.mpr h
 
+example (n m k : Nat) (h : n ≤ m) : k + n ≤ k + m := by
+  exact Nat.add_le_add_left h _
+
 theorem remaining_limit (a x y : Nat) (fits : x ≤ a) (rest : y ≤ a - x) :
     x + y ≤ a := by
   have bound := Nat.add_le_add_left rest x

@@ -91,3 +91,5 @@ theorem undo (s : Stock) (q : Nat) (h : Fits s q) :
   rw [(release_rule _ q).1 ⟨h.1, Nat.le_add_left q s.held⟩]
   change ⟨s.free - q + q, s.held + q - q⟩ = s
   rw [Nat.sub_add_cancel h.2, Nat.add_sub_cancel]
+
+example : release (reserve ⟨1, 2⟩ 2) 2 = ⟨3, 0⟩ := by decide

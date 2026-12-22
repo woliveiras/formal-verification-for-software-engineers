@@ -27,6 +27,10 @@ function shrink([a, b, x]: Input): Input {
 
 const inputs = [...valid(20)]
 assert.equal(inputs.length, 4410)
+assert.ok(inputs.every(([a, b, x]) =>
+  [a, b, x].every(Number.isInteger) &&
+  a <= 20 && b >= 0 && b <= 20 && x > 0 && x <= a))
+assert.equal(new Set(inputs.map(input => JSON.stringify(input))).size, 4410)
 const first = inputs.find(fails)
 if (first) {
   const minimal = shrink(first)
@@ -39,10 +43,15 @@ function creditOnly([a, b, x]: Input) {
   return [a, b + x]
 }
 
-const missed = inputs.find(input => {
-  const [a, b, x] = input
-  const [afterA, afterB] = creditOnly(input)
-  assert.equal(afterB, b + x)
-  return afterA !== a - x || afterA + afterB !== a + b
+const wrongDebit = inputs.find(input => {
+  const [a, , x] = input
+  return creditOnly(input)[0] !== a - x
 })
-assert.deepEqual(missed, [20, 20, 20])
+const wrongTotal = inputs.find(input => {
+  const [a, b] = input
+  const [afterA, afterB] = creditOnly(input)
+  return afterA + afterB !== a + b
+})
+assert.ok(inputs.every(input => creditOnly(input)[1] === input[1] + input[2]))
+assert.deepEqual(wrongDebit, [20, 20, 20])
+assert.deepEqual(wrongTotal, [20, 20, 20])

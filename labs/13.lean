@@ -12,6 +12,11 @@ def Contract (f : Move) : Prop :=
     (Valid a x → f a b x = (a - x, b + x)) ∧
     (¬ Valid a x → f a b x = (a, b))
 
+example (a x : Nat) (h : Valid a x) : 0 < x := by
+  have positive := h.1
+  trace_state
+  exact positive
+
 theorem noop_fails : ¬ Contract noop := by
   intro h
   have wrong := (h 100 0 10).1 (by decide)

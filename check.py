@@ -6,7 +6,7 @@ from subprocess import PIPE, STDOUT, run
 import sys
 from tempfile import TemporaryDirectory
 
-from obligations import THEOREMS, audit_source
+from obligations import PRACTICE_BRIDGES, THEOREMS, audit_source
 
 
 # The atomic run also checks the debit count when all workers finish.
@@ -20,7 +20,7 @@ TLC = {
     "Fair": ("Progress", PROGRESS.format("Fair"), 0, "No error has been found"),
 }
 OUTPUTS = {
-    "06.lean": ["(100, 0)", "(100, 7)"],
+    "06.lean": ["(1, 0)", "(100, 0)", "(100, 7)", "noop 100 0 : Nat → Balances"],
     "07.lean": ["0", "(0, 5)", "5", "(90, 17)"],
     "08.lean": ["Conserves noop : Prop", "false"],
     "10.lean": ["22"],
@@ -36,7 +36,7 @@ OUTPUTS = {
 LABS = sorted(
     [f"{i:02}.ts" for i in range(1, 6)]
     + [f"{i:02}.lean" for i in [*range(6, 18), 19, 21, 24]]
-    + ["Boundary.lean", "Discovery.lean", "Equivalence.lean", "Notation.lean", "Stock.lean", "StockReview.lean", "Logic.lean", "Tactics.lean"]
+    + ["Strict.lean", "Boundary.lean", "Discovery.lean", "Equivalence.lean", "Notation.lean", "Stock.lean", "StockReview.lean", "Logic.lean", "Tactics.lean"]
     + ["22.py", "23.py", "Race.tla", "Progress.tla"]
     + [f"{name}.cfg" for name in TLC]
 )
@@ -44,7 +44,10 @@ LABS = sorted(
 
 def check(label, *args, expected=0, source=None, cwd=None):
     print(f"Checking {label}", flush=True)
-    result = run(args, cwd=cwd, input=source, stdout=PIPE, stderr=STDOUT, text=True)
+    try:
+        result = run(args, cwd=cwd, input=source, stdout=PIPE, stderr=STDOUT, text=True)
+    except FileNotFoundError as error:
+        raise SystemExit(f"{label}: cannot run {args[0]}. Check the installation and PATH.") from error
     if result.returncode != expected:
         raise SystemExit(f"{label}: expected exit {expected}, got {result.returncode}\n{result.stdout}")
     return result.stdout
@@ -58,11 +61,9 @@ def check_lean(path, *, requirements=None, witnesses=None, practice=False):
         # The alternate proof is checked against the same equation as the reference.
         policy = Path("labs/Equivalence.lean").read_text()
         source += "namespace PolicyCheck\n" + policy + "\n" + audit_source("Equivalence.lean")
-        source += "end PolicyCheck\n"
+        source += PRACTICE_BRIDGES + "end PolicyCheck\n"
     source += audit_source(name, requirements=required, witnesses=witnesses, practice=practice)
     out = check(path, "lake", "env", "lean", "-DwarningAsError=true", "--stdin", source=source)
-    if "sorryAx" in out:
-        raise SystemExit(f"{path}: incomplete proof (sorryAx)")
     lines = iter(out.splitlines())
     for value in ([] if practice else OUTPUTS.get(name, [])):
         if value not in lines:
@@ -74,10 +75,14 @@ def check_lean(path, *, requirements=None, witnesses=None, practice=False):
         out, re.MULTILINE,
     ):
         extra = set(axioms.split(", ")) - {"", "propext", "Quot.sound", "Classical.choice"}
+        if "sorryAx" in extra:
+            raise SystemExit(f"{path}: {theorem} has an incomplete proof (sorryAx)")
         if extra:
             raise SystemExit(f"{path}: {theorem} uses unexpected axioms {sorted(extra)}")
         audited.add(theorem.split(".")[-1])
     missing = required.keys() - audited
+    if name in ("Stock.lean", "Release.lean") and "auditAdmission" not in audited:
+        missing.add("auditAdmission")
     if missing:
         raise SystemExit(f"{path}: missing axiom reports for {sorted(missing)}\n{out}")
 
@@ -87,6 +92,39 @@ def check_config(path):
     actual = " ".join(path.read_text().split())
     if actual != required:
         raise SystemExit(f"{path}: expected {required!r}, got {actual!r}")
+
+
+def check_race(path):
+    # A violation of another predicate, or a stale read after a completed
+    # debit, can produce the same TLC status and invariant name.
+    expected = r"""---- MODULE Race ----
+EXTENDS Naturals
+CONSTANT Recheck
+VARIABLES pc, debits
+vars == <<pc, debits>>
+Workers == {1, 2}
+Init == /\ pc = [i \in Workers |-> "start"]
+        /\ debits = 0
+
+Read(i) == /\ pc[i] = "start"
+           /\ pc' = [pc EXCEPT ![i] =
+                IF debits = 0 THEN "ready" ELSE "done"]
+           /\ UNCHANGED debits
+
+Write(i) == /\ pc[i] = "ready"
+            /\ pc' = [pc EXCEPT ![i] = "done"]
+            /\ debits' = IF Recheck /\ debits > 0
+                         THEN debits ELSE debits + 1
+
+Next == \/ \E i \in Workers : Read(i) \/ Write(i)
+        \/ /\ \A i \in Workers : pc[i] = "done"
+           /\ UNCHANGED vars
+
+Safe == debits <= 1
+Completed == (\A i \in Workers : pc[i] = "done") => debits = 1
+===="""
+    if path.read_text().split() != expected.split():
+        raise SystemExit(f"{path}: review Read, Write, Safe and Completed against the race model")
 
 
 def check_progress(path):
@@ -109,6 +147,7 @@ def check_models(jar, labs):
         for name in LABS:
             if name.endswith((".cfg", ".tla")):
                 shutil.copy(labs / name, work)
+        check_race(Path(work) / "Race.tla")
         check_progress(Path(work) / "Progress.tla")
         run_configs(jar, work, TLC)
         check_no_debit_mutation(jar, work)
@@ -145,6 +184,8 @@ def run_configs(jar, work, configs):
         check_config(path)
         output = check(path.name, "java", "-cp", jar, "tlc2.TLC", "-workers", "1",
                        "-config", path.name, model + ".tla", expected=status, cwd=work)
+        if config == "Stale" and not re.search(r"\bdebits = 2\b", output):
+            raise SystemExit(f"{path.name}: expected a trace with two debits\n{output}")
         if marker not in output:
             raise SystemExit(f"{path.name}: expected {marker!r}\n{output}")
 
@@ -157,6 +198,8 @@ def check_practice(folder):
     for path in (stock, review):
         if not path.is_file():
             raise SystemExit(f"Missing practice file: {path}")
+    print("Lean reads a copy from <stdin>. Lines after your file are independent checks.")
+    print("If a check fails, compare the named proof and its expected type. Treat warnings as errors.")
     # Numeric projections work for both the two-field structure and Nat × Nat.
     rules = {key: value.replace(".free", ".1").replace(".held", ".2")
              for key, value in THEOREMS[stock.name].items()}
@@ -180,6 +223,7 @@ def main(jar):
             raise SystemExit(f"{path}: missing or empty lab")
     check("transfer model", "lake", "build")
     check_lean(Path("Audit.lean"))
+    check_lean(Path("Review.lean"))
     for name in LABS:
         path = labs / name
         if path.suffix == ".lean":
@@ -194,9 +238,13 @@ def main(jar):
 
 
 if __name__ == "__main__":
+    if Path.cwd().resolve() != Path(__file__).resolve().parent:
+        raise SystemExit("Run python3 check.py from the repository root, next to lakefile.toml.")
     if len(sys.argv) == 3 and sys.argv[1] == "--practice":
         check_practice(Path(sys.argv[2]))
         sys.exit(0)
-    if len(sys.argv) != 2 or not Path(sys.argv[1]).is_file():
+    if len(sys.argv) == 2 and sys.argv[1] != "--practice" and not Path(sys.argv[1]).is_file():
+        raise SystemExit(f"TLC JAR not found: {sys.argv[1]}. Supply the path to tla2tools.jar.")
+    if len(sys.argv) != 2 or sys.argv[1] == "--practice":
         raise SystemExit("Usage: python3 check.py /path/to/tla2tools.jar | --practice DIRECTORY")
     main(Path(sys.argv[1]).resolve())

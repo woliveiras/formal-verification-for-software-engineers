@@ -30,6 +30,9 @@ def replay (s : Balances) : List Nat → Balances
 #eval replay (100, 0) [80, 30]
 #eval replay (100, 0) [30, 80]
 
+example (u t s : Nat) (tail : u = t) (head : t = s) : u = s := by
+  exact tail.trans head
+
 theorem history_total (s : Balances) (xs : List Nat) :
     (replay s xs).1 + (replay s xs).2 = s.1 + s.2 := by
   induction xs generalizing s with

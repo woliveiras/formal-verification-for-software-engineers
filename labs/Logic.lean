@@ -16,3 +16,16 @@ example : ∀ a : Nat, ¬ Allowed a 0 := by
 
 example : (2 = 3) ∨ (2 ≠ 3) := by
   exact Or.inr (by decide)
+
+example (a : Nat) : Allowed a 1 → 1 ≤ a := (fits_one a).mp
+example (a : Nat) : 1 ≤ a → Allowed a 1 := (fits_one a).mpr
+
+example (a x : Nat) : 0 < x → x ≤ a → Allowed a x :=
+  fun positive bound => ⟨positive, bound⟩
+
+theorem zero_of_no_positive (count : Nat) (h : ¬ 0 < count) : count = 0 := by
+  cases count with
+  | zero => rfl
+  | succ n =>
+    have impossible : False := h (Nat.zero_lt_succ n)
+    exact False.elim impossible

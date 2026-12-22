@@ -46,3 +46,19 @@ end Transfer
 #print axioms Transfer.exact_result
 #print axioms Transfer.rejected_unchanged
 #print axioms Transfer.preserves_total
+
+namespace Transfer
+
+theorem meets_contract : ∀ a b x : Nat,
+    (Valid a x → applyTransfer a b x = (a - x, b + x)) ∧
+    (¬ Valid a x → applyTransfer a b x = (a, b)) := by
+  intro a b x
+  exact ⟨exact_result a b x, rejected_unchanged a b x⟩
+
+end Transfer
+
+example : (fun f : Nat → Nat → Nat → Nat × Nat =>
+  ∀ a b x : Nat,
+    ((0 < x ∧ x ≤ a) → f a b x = (a - x, b + x)) ∧
+    (¬ (0 < x ∧ x ≤ a) → f a b x = (a, b))) Transfer.applyTransfer :=
+  Transfer.meets_contract

@@ -1,10 +1,15 @@
 """Mutation tests for the verifier. These only edit temporary copies."""
+from contextlib import closing, redirect_stdout
+from io import StringIO
 from pathlib import Path
+import runpy
+import sqlite3
+from subprocess import run
 from tempfile import TemporaryDirectory
 import unittest
-from subprocess import run
+from unittest.mock import patch
 
-from check import check_config, check_lean, check_practice, check_progress
+from check import check_config, check_lean, check_practice, check_progress, check_race
 
 
 class VerificationTests(unittest.TestCase):
@@ -32,11 +37,11 @@ class VerificationTests(unittest.TestCase):
             check_lean(path)
 
     def test_weaker_contract_with_a_valid_proof(self):
-        # The edited chapter still compiles on its own.
         src = Path("labs/14.lean").read_text()
         path = self.mutate("14.lean", src[src.index("theorem meets_contract"):src.index("theorem rejected_credit")],
                            "theorem meets_contract : True := by trivial\n")
-        with self.assertRaisesRegex(SystemExit, "meets_contract"):
+        run(["lake", "env", "lean", "-DwarningAsError=true", str(path)], check=True)
+        with self.assertRaisesRegex(SystemExit, r"Type mismatch[\s\S]*meets_contract"):
             check_lean(path)
 
     def test_strict_bound_only_breaks_full_balance_witness(self):
@@ -58,8 +63,7 @@ class VerificationTests(unittest.TestCase):
         path.write_text(path.read_text().replace("Nat.sub_add_cancel h.2",
                                                  "Nat.sub_add_cancel (Nat.le_of_lt h.2)"))
         path.write_text(path.read_text().split("example : replay (10, 0)")[0])
-        with self.assertRaisesRegex(SystemExit, "exact_result"):
-            check_lean(path)
+        self.assert_rejected_by_audit(path, "exact_result")
 
     def test_unreviewed_axiom(self):
         path = self.mutate("09.lean", "theorem noop_preserves_total", "axiom noop_preserves_total")
@@ -69,12 +73,11 @@ class VerificationTests(unittest.TestCase):
 
     def test_stock_contract_cannot_change_with_implementation(self):
         path = self.mutate("Stock.lean", "q ≤ s.free", "q < s.free")
-        # Adapt the arithmetic proof and remove the boundary witness.
+        # Keep the weakened general proofs. The independent audit supplies the examples.
         src = path.read_text().replace("Nat.sub_add_cancel h.2",
                                        "Nat.sub_add_cancel (Nat.le_of_lt h.2)")
-        path.write_text(src.replace("example : reserve ⟨3, 2⟩ 3 = ⟨0, 5⟩ := by decide", ""))
-        with self.assertRaisesRegex(SystemExit, r"Type mismatch[\s\S]*correct"):
-            check_lean(path)
+        path.write_text("\n".join(line for line in src.splitlines() if not line.startswith("example :")))
+        self.assert_rejected_by_audit(path, "correct")
 
     def assert_rejected_by_audit(self, path, theorem):
         # The candidate must pass Lean on its own, including its weaker proofs.
@@ -180,9 +183,29 @@ theorem parallel_rule : parallelHolds 3 2 2 = 4 := by decide
 
     def test_full_balance_debit(self):
         path = self.mutate("11.lean", ":= a - x", ":= if a = x then a else a - x")
-        path.write_text(path.read_text().split("example : debit 100 100")[0])
-        with self.assertRaisesRegex(SystemExit, "decide"):
-            check_lean(path)
+        src = path.read_text().replace("example : debit 100 100 (by decide) = 0 := by decide", "")
+        path.write_text(src.replace("debit a x h = a - x", "debit a x h = if a = x then a else a - x"))
+        self.assert_rejected_by_audit(path, "debit_value")
+
+    def test_truncated_histories_count_rejections_too(self):
+        src = Path("labs/Stock.lean").read_text()
+        # Taking the first accepted orders looks right on all the local examples.
+        for limit in (1, 2):
+            with self.subTest(limit=limit):
+                path = self.work / "Stock.lean"
+                if limit == 1:
+                    candidate = src[:src.index("def firstOnly")] + """
+def firstOnly (s : Stock) (qs : List Nat) : Stock :=
+  process s ((qs.filter fun q => decide (Fits s q)).take 1)
+theorem still_conserves (s : Stock) (qs : List Nat) :
+    total (firstOnly s qs) = total s := capacity s _
+""" + src[src.index("example : firstOnly"):]
+                else:
+                    candidate = src.replace("(qs.take 2)", "((qs.filter fun q => decide (Fits s q)).take 2)")
+                path.write_text(candidate)
+                run(["lake", "env", "lean", "-DwarningAsError=true", str(path)], check=True)
+                with self.assertRaisesRegex(SystemExit, "decide"):
+                    check_lean(path)
 
     def test_equivalence_requires_both_directions(self):
         path = self.work / "Equivalence.lean"
@@ -237,6 +260,214 @@ theorem approval_rule (a x : Nat) :
         path = self.mutate("StockReview.lean", "theorem serial_bound", "theorem other")
         with self.assertRaisesRegex(SystemExit, "serial_bound"):
             check_lean(path)
+
+    def test_admission_cannot_drift_from_reserve(self):
+        # The operation still has the right effect. Only the exposed predicate lies.
+        src = Path("labs/Stock.lean").read_text().replace("Fits", "InternalPolicy")
+        for guard in ("False", "0 < q ∧ q < s.1"):
+            with self.subTest(guard=guard):
+                name = "(_s : Stock) (_q : Nat)" if guard == "False" else "(s : Stock) (q : Nat)"
+                changed = src.replace("theorem zero_rejected", f"abbrev Fits {name} := {guard}\n"
+                                      "theorem zero_rejected").replace("¬ InternalPolicy s 0", "¬ Fits s 0")
+                if guard == "False":
+                    changed = changed.replace("exact (Nat.lt_irrefl 0) h.1", "exact h")
+                path = self.work / "Stock.lean"
+                path.write_text(changed + "\nexample : ¬ Fits ⟨3, 2⟩ 3 := by decide\n")
+                run(["lake", "env", "lean", "-DwarningAsError=true", str(path)], check=True)
+                with self.assertRaisesRegex(SystemExit, "Check Fits against the admission policy") as error:
+                    check_lean(path, practice=True)
+                self.assertIn("fits_rule", str(error.exception))
+                self.assertNotIn("Unknown identifier", str(error.exception))
+
+    def test_first_two_preserves_order(self):
+        path = self.work / "Stock.lean"
+        src = Path("labs/Stock.lean").read_text()
+        path.write_text(src.replace("(qs.take 2)", "(qs.take 2).reverse"))
+        run(["lake", "env", "lean", "-DwarningAsError=true", str(path)], check=True)
+        for practice in (False, True):
+            with self.subTest(practice=practice), self.assertRaisesRegex(SystemExit, "firstTwo"):
+                check_lean(path, practice=practice)
+
+    def test_practice_accepts_explicit_guard(self):
+        path = self.work / "Stock.lean"
+        src = Path("labs/Stock.lean").read_text().replace("abbrev Fits", "def Fits")
+        path.write_text(src.replace("if Fits s q then", "if 0 < q ∧ q ≤ s.free then"))
+        run(["lake", "env", "lean", "-DwarningAsError=true", str(path)], check=True)
+        check_lean(path, practice=True)
+
+    def test_practice_accepts_proven_admission_equivalence(self):
+        src = Path("labs/Stock.lean").read_text().replace("Fits", "Bound")
+        src += """
+abbrev Fits (s : Stock) (q : Nat) := q ≤ s.1 ∧ 0 < q
+theorem fits_rule (s : Stock) (q : Nat) : Fits s q ↔ 0 < q ∧ q ≤ s.1 := And.comm
+"""
+        src = src.replace("theorem zero_rejected", "theorem zero_bound")
+        src += "theorem zero_rejected (s : Stock) : ¬ Fits s 0 := fun h => Nat.lt_irrefl 0 h.2\n"
+        path = self.work / "Stock.lean"
+        path.write_text(src)
+        check_lean(path, practice=True)
+
+    def test_equivalent_admission_used_by_contract_and_undo(self):
+        src = Path("labs/Stock.lean").read_text()
+        src = (src.replace("0 < q ∧ q ≤ s.free", "q ≤ s.free ∧ 0 < q")
+               .replace("Nat.sub_add_cancel h.2", "Nat.sub_add_cancel h.1")
+               .replace("Nat.lt_irrefl 0) h.1", "Nat.lt_irrefl 0) h.2")
+               .replace("⟨h.1, Nat.le_add_left", "⟨h.2, Nat.le_add_left"))
+        src += "\ntheorem fits_rule (s : Stock) (q : Nat) : Fits s q ↔ 0 < q ∧ q ≤ s.1 := And.comm\n"
+        pair = src[src.index("abbrev Fits"):].replace(".free", ".1").replace(".held", ".2")
+        review = Path("labs/StockReview.lean").read_text()
+        (self.work / "StockReview.lean").write_text(review)
+        stock = self.work / "Stock.lean"
+        stock.write_text(src)
+        check_practice(self.work)
+        # Reuse the same proof with a pair and an independent file for release.
+        stock.write_text(src[:src.index("def release")] + src[src.index("theorem fits_rule"):])
+        (self.work / "Release.lean").write_text("abbrev Stock := Nat × Nat\n" + pair)
+        check_practice(self.work)
+
+    def test_practice_accepts_other_proofs_of_overselling(self):
+        for conclusion in ("parallelHolds 3 2 2 = 4", "¬ parallelHolds 3 2 2 ≤ 3"):
+            with self.subTest(conclusion=conclusion):
+                path = self.mutate("StockReview.lean", "parallelHolds 3 2 2 > 3", conclusion)
+                check_lean(path, practice=True)
+        path = self.mutate("StockReview.lean", "parallelHolds 3 2 2 > 3", "parallelHolds 3 2 2 > 1")
+        run(["lake", "env", "lean", "-DwarningAsError=true", str(path)], check=True)
+        with self.assertRaisesRegex(SystemExit, "oversold"):
+            check_lean(path, practice=True)
+
+    def test_practice_accepts_explicit_positive_guard(self):
+        original = Path("labs/StockReview.lean").read_text()
+        path = self.work / "StockReview.lean"
+        path.write_text(original[:original.index("theorem approval_rule")] + """
+theorem approval_rule (a x : Nat) :
+    approve a x = if 0 < x ∧ x ≤ a then x else 0 := by
+  by_cases h : x ≤ a
+  · rw [approve, ite_eq_left h]
+    cases x with
+    | zero => rfl
+    | succ n => rw [ite_eq_left ⟨Nat.zero_lt_succ n, h⟩]
+  · have no : ¬ (0 < x ∧ x ≤ a) := fun p => h p.2
+    rw [approve, ite_eq_right h, ite_eq_right no]
+
+""" + original[original.index("theorem serial_rule"):])
+        check_lean(path, practice=True)
+
+    def test_skip_second_must_ignore_even_after_rejection(self):
+        path = self.mutate("StockReview.lean", "def skipSecond (a x _y : Nat) := approve a x",
+                           "def skipSecond (a x y : Nat) := if x ≤ a then approve a x else approve a y")
+        path.write_text(path.read_text().replace(":= one_fits a x", """:= by
+  by_cases h : x ≤ a
+  · rw [skipSecond, ite_eq_left h]
+    exact one_fits a x
+  · rw [skipSecond, ite_eq_right h]
+    exact one_fits a y"""))
+        run(["lake", "env", "lean", "-DwarningAsError=true", str(path)], check=True)
+        with self.assertRaisesRegex(SystemExit, "skipSecond 3 4 1"):
+            check_lean(path, practice=True)
+
+    def test_debit_cannot_ignore_an_interior_amount(self):
+        src = Path("labs/11.lean").read_text().split("theorem debit_value")[0]
+        path = self.work / "11.lean"
+        path.write_text(src.replace(":= a - x", ":= if a = 30 then a else a - x") + """
+theorem debit_value (a x : Nat) (h : x ≤ a) :
+    debit a x h = if a = 30 then a else a - x := by rfl
+example : debit 30 10 (by decide) = 30 := by decide
+""")
+        run(["lake", "env", "lean", "-DwarningAsError=true", str(path)], check=True)
+        with self.assertRaisesRegex(SystemExit, r"Type mismatch[\s\S]*debit_value"):
+            check_lean(path)
+
+    def test_article_cannot_hide_a_vacuous_boundary(self):
+        path = self.work / "Review.lean"
+        src = Path("Review.lean").read_text().split("example : applyTransfer 100 0 100")[0]
+        path.write_text(src.replace("amount ≤ balance", "amount < balance") + """
+theorem can_transfer_entire_balance (a b : Nat) (h : Valid a a) :
+    applyTransfer a b a = (0, b + a) := by
+  rw [exact_result a b a h, Nat.sub_self]
+""")
+        run(["lake", "env", "lean", "-DwarningAsError=true", str(path)], check=True)
+        with self.assertRaisesRegex(SystemExit, r"Type mismatch[\s\S]*can_transfer_entire_balance"):
+            check_lean(path)
+
+    def test_printed_text_is_not_an_axiom(self):
+        path = self.work / "09.lean"
+        path.write_text(Path("labs/09.lean").read_text() + '\n#eval "check sorryAx in your proof"\n')
+        check_lean(path)
+
+    def test_restart_recovers_saved_key(self):
+        with redirect_stdout(StringIO()):
+            incident = runpy.run_path("labs/23.py")["incident"]
+        for committed, reply in ((False, "created"), (True, "duplicate")):
+            with self.subTest(committed=committed), redirect_stdout(StringIO()):
+                _, rows = incident(committed, True, reply, initial_key="C")
+                self.assertEqual(rows, [("C", 10)])
+
+    def test_writer_lock_before_lookup(self):
+        for name in ("22.py", "23.py"):
+            with self.subTest(lab=name):
+                with redirect_stdout(StringIO()):
+                    post = runpy.run_path(str(Path("labs") / name))["post"]
+                db = self.work / (name + ".db")
+
+                class FirstWriter(sqlite3.Connection):
+                    def execute(conn, sql, *args):
+                        # Run the competing request just before the first lookup.
+                        if sql.lstrip().upper().startswith("SELECT"):
+                            with self.assertRaises(sqlite3.OperationalError) as busy:
+                                post(db, "A", 10)
+                            self.assertEqual(busy.exception.sqlite_errorcode, sqlite3.SQLITE_BUSY)
+                        return super().execute(sql, *args)
+
+                connect = sqlite3.connect
+                factories = iter((FirstWriter, sqlite3.Connection))
+
+                def no_wait(*args, **kwargs):
+                    return connect(*args, **kwargs, timeout=0, factory=next(factories))
+
+                with patch.object(sqlite3, "connect", side_effect=no_wait) as calls:
+                    self.assertEqual(post(db, "A", 10), "created")
+                    self.assertEqual(calls.call_count, 2)
+                self.assertEqual(post(db, "A", 10), "duplicate")
+                with closing(connect(db)) as conn:
+                    rows = conn.execute("SELECT key, order_id, amount FROM ledger")
+                    self.assertEqual(rows.fetchall(), [("A", 42, 10)])
+
+    def test_ledger_primary_key(self):
+        for name in ("22.py", "23.py"):
+            with self.subTest(lab=name):
+                with redirect_stdout(StringIO()):
+                    post = runpy.run_path(str(Path("labs") / name))["post"]
+                db = self.work / (name + ".db")
+                self.assertEqual(post(db, "A", 10), "created")
+                with closing(sqlite3.connect(db)) as conn:
+                    with self.assertRaises(sqlite3.IntegrityError) as duplicate:
+                        conn.execute("INSERT INTO ledger VALUES ('A', 42, 20)")
+                    self.assertEqual(duplicate.exception.sqlite_errorcode,
+                                     sqlite3.SQLITE_CONSTRAINT_PRIMARYKEY)
+
+    def test_retry_older_key(self):
+        # The newest instruction can belong to a different key.
+        for name in ("22.py", "23.py"):
+            with self.subTest(lab=name):
+                with redirect_stdout(StringIO()):
+                    post = runpy.run_path(str(Path("labs") / name))["post"]
+                db = self.work / (name + ".db")
+                self.assertEqual(post(db, "A", 10), "created")
+                self.assertEqual(post(db, "B", 20), "created")
+                for amount, expected in ((10, "duplicate"), (20, "conflict")):
+                    self.assertEqual(post(db, "A", amount), expected)
+                    with closing(sqlite3.connect(db)) as conn:
+                        rows = conn.execute("SELECT key, order_id, amount FROM ledger ORDER BY key")
+                        self.assertEqual(rows.fetchall(), [("A", 42, 10), ("B", 42, 20)])
+
+    def test_race_cannot_change_the_reason_for_failure(self):
+        for old, new in [
+            ("Safe == debits <= 1", r"Safe == Recheck \/ debits = 0"),
+            ('ELSE "done"', 'ELSE "ready"'),
+            ("=> debits = 1", "=> TRUE"),
+        ]:
+            with self.subTest(new=new), self.assertRaisesRegex(SystemExit, "Race.tla"):
+                check_race(self.mutate("Race.tla", old, new))
 
     def test_fairness_cannot_assume_payment(self):
         path = self.mutate("Progress.tla", "WF_paid(Pay)", "<>paid")

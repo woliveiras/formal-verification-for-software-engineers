@@ -12,8 +12,10 @@ function accepts(balance: number, request: Request) {
 }
 
 const saved = { key: "A", amount: 10 }
+const expected = { ...saved }
 const again = retry(saved)
-assert.deepEqual(again, saved)
+assert.deepEqual(again, expected)
+assert.deepEqual(saved, expected)
 assert.equal(accepts(100, again), true)
 assert.equal(accepts(100, { ...again, amount: 101 }), false)
 assert.equal(accepts(100, { ...again, key: "B" }), true)

@@ -28,11 +28,11 @@ def rows(path):
 from tempfile import TemporaryDirectory
 from pathlib import Path
 
-def incident(committed, reuse):
+def incident(committed, reuse, expected, *, initial_key="A"):
     with TemporaryDirectory() as folder:
         path = folder + "/lab.db"
         intent = Path(folder) / "order-42.txt"
-        intent.write_text("A")
+        intent.write_text(initial_key)
         if committed:
             post(path, intent.read_text(), 10)  # discard the reply
         trace = [(BUILD, 42, 1, "timeout")]
@@ -40,20 +40,20 @@ def incident(committed, reuse):
         key = intent.read_text() if reuse else "B"
         reply = post(path, key, 10)
         print("Service", committed, reuse, reply)
-        expected = "duplicate" if committed and reuse else "created"
         assert reply == expected
         trace.append((BUILD, 42, 2, "ok"))
         return trace, rows(path)
 
-before = incident(False, False)
-after = incident(True, False)
-fixed = incident(True, True)
-recovered = incident(False, True)
+before = incident(False, False, "created")
+after = incident(True, False, "created")
+fixed = incident(True, True, "duplicate")
+recovered = incident(False, True, "created")
 assert before[0] == after[0] == fixed[0] == recovered[0]
 assert before[1] == [("B", 10)]
 assert after[1] == [("A", 10), ("B", 10)]
 assert fixed[1] == [("A", 10)]
 assert recovered[1] == [("A", 10)]
+
 print(before[0])
 for _, ledger in (before, after, fixed, recovered):
     print(ledger, sum(amount for key, amount in ledger))
